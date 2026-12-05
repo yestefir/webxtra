@@ -291,6 +291,11 @@ async fn serve(
             }
         });
     }
+    let update_task = cfg
+        .rules_dir
+        .clone()
+        .filter(|_| cfg.rule_updates.mode != rules_update::Mode::Off)
+        .map(|dir| tokio::spawn(rules_update::watch(cfg.rule_updates.clone(), dir)));
     let acme_task = site_tls.acme.clone().map(|acme| {
         let mut stop = shutdown.subscribe();
         tokio::spawn(async move {
@@ -317,6 +322,9 @@ async fn serve(
         result = servers.join_next() => result,
     };
     let _ = shutdown.send(true);
+    if let Some(task) = update_task {
+        task.abort();
+    }
     match timeout(Duration::from_secs(cfg.timeouts.shutdown_seconds), async {
         while let Some(result) = servers.join_next().await {
             result??;

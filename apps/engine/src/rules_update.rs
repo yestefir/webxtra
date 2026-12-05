@@ -1,13 +1,17 @@
-//! `waf --update-rules`: installs a signed rule bundle into a directory it owns.
-//! The running engine picks the files up through its normal rule reload.
+//! Signed rule bundles: `waf --update-rules` and the `rule_updates` check.
+//! Bundles go into a directory owned here, and the running engine picks the
+//! files up through its normal rule reload.
 
 use std::{
-    collections::BTreeMap, collections::HashMap, error::Error, fs, path::Path, time::Duration,
+    collections::BTreeMap, collections::HashMap, error::Error, fs, path::Path, path::PathBuf,
+    time::Duration,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::Deserialize;
+use tokio::time::MissedTickBehavior;
+use tracing::{info, warn};
 use waf::rules::{Files, RuleSet};
 
 const RELEASE: &str = "https://github.com/yestefir/webxtra-rules/releases/latest/download";
@@ -22,6 +26,33 @@ const FORMAT: u32 = 1;
 
 type Failure = Box<dyn Error + Send + Sync>;
 
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Off,
+    /// Log that a newer release exists.
+    Notify,
+    /// Install it into `rules_dir`.
+    Auto,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub mode: Mode,
+    pub interval_hours: u64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Off,
+            interval_hours: 24,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Bundle {
     format: u32,
@@ -32,24 +63,55 @@ struct Bundle {
 pub async fn run(target: &Path, from: Option<&Path>) -> Result<(), Failure> {
     let (bundle, signature) = match from {
         Some(dir) => (fs::read(dir.join(BUNDLE))?, fs::read(dir.join(SIGNATURE))?),
-        None => {
-            let client = reqwest::Client::builder()
-                .https_only(true)
-                .timeout(Duration::from_secs(30))
-                .user_agent("webxtra-waf")
-                .build()?;
-            (
-                download(&client, BUNDLE).await?,
-                download(&client, SIGNATURE).await?,
-            )
-        }
+        None => fetch().await?,
     };
-    let key = STANDARD.decode(PUBLIC_KEY)?;
-    match install(target, &bundle, &signature, &key)? {
+    match install(target, &bundle, &signature, &STANDARD.decode(PUBLIC_KEY)?)? {
         Some(version) => println!("rules version {version} installed in {}", target.display()),
         None => println!("rules are up to date"),
     }
     Ok(())
+}
+
+/// Checks at startup and then every interval. A failure only logs: the rules
+/// already loaded stay in use.
+pub async fn watch(settings: Settings, target: PathBuf) {
+    let mut timer = tokio::time::interval(Duration::from_secs(settings.interval_hours * 3600));
+    timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        timer.tick().await;
+        if let Err(error) = check(settings.mode, &target).await {
+            warn!(%error, "rule update check failed");
+        }
+    }
+}
+
+async fn check(mode: Mode, target: &Path) -> Result<(), Failure> {
+    let (data, signature) = fetch().await?;
+    let key = STANDARD.decode(PUBLIC_KEY)?;
+    if mode == Mode::Auto {
+        if let Some(version) = install(target, &data, &signature, &key)? {
+            info!(version, "rule update installed");
+        }
+        return Ok(());
+    }
+    let available = verify(&data, &signature, &key)?.version;
+    let installed = installed_version(target)?;
+    if installed.is_none_or(|current| available > current) {
+        info!(available, ?installed, "a rule update is available");
+    }
+    Ok(())
+}
+
+async fn fetch() -> Result<(Vec<u8>, Vec<u8>), Failure> {
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .timeout(Duration::from_secs(30))
+        .user_agent("webxtra-waf")
+        .build()?;
+    Ok((
+        download(&client, BUNDLE).await?,
+        download(&client, SIGNATURE).await?,
+    ))
 }
 
 async fn download(client: &reqwest::Client, name: &str) -> Result<Vec<u8>, Failure> {
@@ -68,14 +130,7 @@ async fn download(client: &reqwest::Client, name: &str) -> Result<Vec<u8>, Failu
     Ok(body)
 }
 
-/// Returns the version written, or `None` when it is already installed.
-/// Nothing changes on disk unless every check passes.
-fn install(
-    target: &Path,
-    data: &[u8],
-    signature: &[u8],
-    key: &[u8],
-) -> Result<Option<u64>, Failure> {
+fn verify(data: &[u8], signature: &[u8], key: &[u8]) -> Result<Bundle, Failure> {
     if data.len() > MAX_BUNDLE_BYTES {
         return Err("bundle is too large".into());
     }
@@ -86,11 +141,27 @@ fn install(
     if bundle.format != FORMAT {
         return Err(format!("bundle format {} needs a newer engine", bundle.format).into());
     }
-    let installed = match fs::read_to_string(target.join(VERSION_FILE)) {
-        Ok(text) => Some(text.trim().parse::<u64>()?),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
-    };
+    Ok(bundle)
+}
+
+fn installed_version(target: &Path) -> Result<Option<u64>, Failure> {
+    match fs::read_to_string(target.join(VERSION_FILE)) {
+        Ok(text) => Ok(Some(text.trim().parse()?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Returns the version written, or `None` when it is already installed.
+/// Nothing changes on disk unless every check passes.
+fn install(
+    target: &Path,
+    data: &[u8],
+    signature: &[u8],
+    key: &[u8],
+) -> Result<Option<u64>, Failure> {
+    let bundle = verify(data, signature, key)?;
+    let installed = installed_version(target)?;
     match installed {
         Some(current) if bundle.version == current => return Ok(None),
         Some(current) if bundle.version < current => {

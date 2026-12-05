@@ -137,7 +137,18 @@ A running engine picks the files up through its rule reload. Keep your own
 rules in `rules_overlay_dir`: this directory is overwritten. `--from <dir>`
 installs a `bundle.json` and `bundle.json.sig` copied by hand.
 
-Updates are not fetched automatically.
+The running engine can also check on its own; this is off by default:
+
+```yaml
+rules_dir: /var/lib/waf/rules
+rule_updates:
+  mode: notify # off, notify (log only) or auto (install)
+  interval_hours: 24
+```
+
+It checks at startup and then every interval. Run `--update-rules` once before
+the first start, since the engine will not start with an empty rule directory.
+A change to `rule_updates` takes effect after a restart.
 
 ### Next.js rule pack
 

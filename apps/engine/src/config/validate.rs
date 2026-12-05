@@ -338,6 +338,19 @@ impl Config {
         {
             return Err("rule reload interval is out of range".into());
         }
+        if self.rule_updates.mode != crate::rules_update::Mode::Off {
+            if !(1..=720).contains(&self.rule_updates.interval_hours) {
+                return Err("rule_updates.interval_hours must be between 1 and 720".into());
+            }
+            if self.rules_dir.is_none() {
+                return Err("rule_updates needs rules_dir".into());
+            }
+            if self.rule_updates.mode == crate::rules_update::Mode::Auto
+                && self.rule_reload_interval_seconds == 0
+            {
+                return Err("rule_updates.mode auto needs rule reloading".into());
+            }
+        }
         if self.tls.enabled {
             if self.tls.cert_file.as_os_str().is_empty()
                 || self.tls.key_file.as_os_str().is_empty()

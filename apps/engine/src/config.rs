@@ -26,6 +26,9 @@ pub struct Config {
     pub allow_empty_rules: bool,
     #[serde(default = "default_rule_reload_interval")]
     pub rule_reload_interval_seconds: u64,
+    /// Checks the rule repository for signed releases.
+    #[serde(default)]
+    pub rule_updates: crate::rules_update::Settings,
     #[serde(default)]
     pub mode: Mode,
     #[serde(default)]

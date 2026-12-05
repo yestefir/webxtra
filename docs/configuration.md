@@ -23,6 +23,7 @@ waf waf.yml           # start
 | `rules_dir` | none | Directory with the [rule files](rules.md) |
 | `allow_empty_rules` | `false` | Allow a site with no active request or response rule |
 | `rule_reload_interval_seconds` | `30` | Rule file reload interval; `0` disables it |
+| `rule_updates` | `mode: off` | [Signed rule releases](protection.md#updating-rules): `off`, `notify` or `auto`; `interval_hours` (24) |
 | `rules` | `{}` | Map of category name to `true` or `false` |
 | `exclusions` | `[]` | [Rule exclusions](rules.md#exclusions) |
 | `paths` | see [Paths](#paths) | Path-specific behaviour |
