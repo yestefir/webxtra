@@ -1,7 +1,7 @@
 mod detect;
 mod settings;
 
-pub(super) use detect::detect;
+pub(super) use detect::{header_evidence, references_assets};
 pub use settings::Settings;
 
 use std::{borrow::Cow, net::IpAddr, sync::OnceLock, time::Duration};

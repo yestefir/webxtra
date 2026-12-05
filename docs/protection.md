@@ -93,17 +93,33 @@ The decompressor's working memory counts against the inspection memory quota.
 
 ## Application rule packs
 
-Rule packs add checks for a specific application framework. When a site omits
-`rule_packs`, Webxtra sends one bounded probe to the configured upstream root
-when the site receives its first request. The probe sends no visitor headers or
-body and follows no redirects. Next.js response headers or Next.js static asset
-references in the HTML activate the Next.js pack for that site. When the probe
-finds no matching framework, the site uses the general rules. The selected packs
-are kept until the site's runtime is rebuilt. If the upstream is unavailable,
-Webxtra returns `503` and retries detection after a short cooldown.
+Rule packs add checks for a specific application framework. A site that sets
+`rule_packs` gets exactly those: `[nextjs]`, or `[]` for the general rules only.
 
-Use `rule_packs: [nextjs]` when a Next.js deployment hides these signals or its
-root redirects. Set `rule_packs: []` to use only the general rules without a probe.
+A site without `rule_packs` is detected automatically from the responses its
+upstream sends to real traffic. No extra request is made and no request waits.
+
+| State | Next.js pack | How it is reached |
+|---|---|---|
+| Learning | on | Initial state |
+| Next.js | on | 3 responses carry a Next.js trace. This state stays until a reset |
+| General | off | 500 HTML pages without any trace |
+
+Traces are `x-powered-by: Next.js`, `x-nextjs-*` headers,
+`next-router-state-tree` in `Vary`, and `/_next/static` references in `Link` or
+in the first 64 KiB of an HTML page (compressed pages are decoded for this).
+What clients request is never counted. A clean page is a `200` HTML answer to a
+`GET`; one client address contributes at most 25. A single trace on a General
+site turns the pack on again.
+
+Progress is saved in `detection.json` in `managed_dir`. It starts over when the
+site's upstream address changes, or on a reset from the console or
+`POST /internal/config/detection/reset`. `GET /v1/config/detection` shows the
+state. Each instance learns on its own.
+
+An application that hides every trace, for example behind a proxy that strips
+headers and serves its pages from elsewhere, ends up as General. Set
+`rule_packs: [nextjs]` for such a site.
 
 ### Next.js rule pack
 

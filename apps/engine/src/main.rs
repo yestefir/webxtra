@@ -159,7 +159,12 @@ async fn serve(
     let events = Arc::new(events);
     let tunnels = TaskTracker::new();
     let proxy_timeouts = modular.as_ref().map(|runtime| runtime.timeouts);
+    let detection = waf::rule_packs::Registry::open(config_path.as_ref().map(|path| {
+        cfg.managed_store(std::path::Path::new(path))
+            .detection_file()
+    }));
     let shared = Arc::new(world::Shared {
+        detection,
         redis_state,
         identity,
         crawler: crawler.clone(),

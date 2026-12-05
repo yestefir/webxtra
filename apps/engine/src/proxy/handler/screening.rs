@@ -35,7 +35,7 @@ impl<'a> Exchange<'a> {
         let modular_inspection = modules.map(|_| {
             let mut inspection = Inspection::new(&site.site.name, client_ip, &request, &target_uri);
             inspection.set_rule_packs(
-                admitted.rule_packs,
+                &admitted.rule_packs,
                 site.site.nextjs_image_hosts(),
                 site.site.nextjs_max_action_bytes(&state.limits),
             );
@@ -153,7 +153,7 @@ impl<'a> Exchange<'a> {
                 let mut original =
                     Inspection::new(&site.site.name, client_ip, &request, request.uri());
                 original.set_rule_packs(
-                    admitted.rule_packs,
+                    &admitted.rule_packs,
                     site.site.nextjs_image_hosts(),
                     site.site.nextjs_max_action_bytes(&state.limits),
                 );

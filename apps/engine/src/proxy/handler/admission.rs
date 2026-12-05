@@ -14,7 +14,7 @@ pub(super) struct Admitted<'a> {
     pub forwarded_proto: HeaderValue,
     pub media: String,
     pub content_length: Option<u64>,
-    pub rule_packs: &'a [rule_packs::Pack],
+    pub rule_packs: Vec<rule_packs::Pack>,
     pub body_limit: u64,
     pub multipart_body_route: bool,
     pub xml_body_route: bool,
@@ -54,25 +54,9 @@ impl<'a> Exchange<'a> {
         let (handshake, forwarded_proto, media, content_length) = self.check_framing(request)?;
         let site = &self.site.site;
         let rule_packs = self
-            .site
-            .packs
-            .select(
-                site.rule_packs.as_deref(),
-                &self.state.upstreams.client,
-                &site.upstream,
-                site.hosts.first().map(String::as_str),
-            )
-            .await
-            .map_err(|_| {
-                let mut response = error(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "upstream rule package detection unavailable",
-                );
-                response
-                    .headers_mut()
-                    .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
-                response
-            })?;
+            .state
+            .detection
+            .packs(&site.name, site.rule_packs.as_deref());
         let nextjs_active = rule_packs.contains(&rule_packs::Pack::Nextjs);
         let policy = self
             .module_limits(request, content_length, nextjs_active)

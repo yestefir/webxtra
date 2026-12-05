@@ -62,13 +62,13 @@ use replies::*;
 
 struct SiteRuntime {
     site: Site,
-    packs: rule_packs::Detection,
     permits: Arc<Semaphore>,
     modular_active: Arc<AtomicUsize>,
 }
 
 pub struct AppState {
     sites: Vec<SiteRuntime>,
+    detection: Arc<rule_packs::Registry>,
     client_ips: Resolver,
     allow: Vec<IpNet>,
     block: Vec<IpNet>,
