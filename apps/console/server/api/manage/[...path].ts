@@ -5,6 +5,8 @@ import { sessionCredentials, wafCall, type WafMethod } from '../../utils/waf'
 const routes: Record<string, Partial<Record<WafMethod, string>>> = {
   'config': { GET: '/v1/config' },
   'config/tls': { GET: '/v1/config/tls' },
+  'config/detection': { GET: '/v1/config/detection' },
+  'config/detection/reset': { POST: '/internal/config/detection/reset' },
   'config/revisions': { GET: '/v1/config/revisions' },
   'config/revision': { GET: '/v1/config/revision' },
   'config/pages': { GET: '/v1/config/pages' },

@@ -26,6 +26,7 @@ impl AppState {
             .collect();
         Self {
             sites,
+            detection: Arc::default(),
             client_ips: Resolver::new(&cfg.trusted_proxies, &cfg.cloudflare_proxies),
             allow: cfg.ip_filter.allow.clone(),
             block: cfg.ip_filter.block.clone(),
@@ -60,6 +61,11 @@ impl AppState {
             challenge: None,
             modules: None,
         }
+    }
+
+    pub fn with_detection(mut self, detection: Arc<rule_packs::Registry>) -> Self {
+        self.detection = detection;
+        self
     }
 
     pub fn with_modules(mut self, clients: Option<Arc<Clients>>) -> Self {

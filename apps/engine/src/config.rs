@@ -26,6 +26,9 @@ pub struct Config {
     pub allow_empty_rules: bool,
     #[serde(default = "default_rule_reload_interval")]
     pub rule_reload_interval_seconds: u64,
+    /// Checks the rule repository for signed releases.
+    #[serde(default)]
+    pub rule_updates: crate::rules_update::Settings,
     #[serde(default)]
     pub mode: Mode,
     #[serde(default)]
@@ -298,6 +301,10 @@ pub struct Site {
     pub tls: Option<SiteTls>,
     #[serde(default = "default_allowed_methods")]
     pub allowed_methods: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule_packs: Option<Vec<waf::rule_packs::Pack>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nextjs: Option<waf::rule_packs::nextjs::Settings>,
     #[serde(default)]
     pub nextjs_image_hosts: Vec<String>,
     #[serde(default)]
@@ -316,6 +323,23 @@ pub struct Site {
     #[serde(default)]
     pub challenge: bool,
     pub identity: Option<bool>,
+}
+
+impl Site {
+    pub fn nextjs_image_hosts(&self) -> &[String] {
+        self.nextjs
+            .as_ref()
+            .and_then(|settings| settings.image_hosts.as_deref())
+            .unwrap_or(&self.nextjs_image_hosts)
+    }
+
+    pub fn nextjs_max_action_bytes(&self, limits: &Limits) -> u64 {
+        self.nextjs
+            .as_ref()
+            .and_then(|settings| settings.max_action_bytes)
+            .or(self.max_action_bytes)
+            .unwrap_or(limits.max_action_bytes)
+    }
 }
 
 fn default_allowed_methods() -> Vec<String> {

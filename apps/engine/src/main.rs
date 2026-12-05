@@ -26,6 +26,7 @@ mod reputation;
 mod request_spool;
 mod rest_api;
 mod rule_bank;
+mod rules_update;
 mod site_tls;
 mod upstream;
 mod visitors;
@@ -99,6 +100,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         return legacy_config::run(input.as_ref(), output.as_ref());
     }
+    if args.next_if(|arg| arg == "--update-rules").is_some() {
+        let usage = "usage: waf --update-rules <rules directory> [--from <bundle directory>]";
+        let directory = args.next().ok_or(usage)?;
+        let from = match args.next().as_deref() {
+            None => None,
+            Some("--from") => Some(std::path::PathBuf::from(args.next().ok_or(usage)?)),
+            Some(_) => return Err(usage.into()),
+        };
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        return rules_update::run(directory.as_ref(), from.as_deref())
+            .await
+            .map_err(|error| error.to_string().into());
+    }
     let check = args.next_if(|arg| arg == "--check").is_some();
     let path = args.next().unwrap_or_else(|| "waf.yml".into());
     if args.next().is_some() {
@@ -159,7 +175,12 @@ async fn serve(
     let events = Arc::new(events);
     let tunnels = TaskTracker::new();
     let proxy_timeouts = modular.as_ref().map(|runtime| runtime.timeouts);
+    let detection = waf::rule_packs::Registry::open(config_path.as_ref().map(|path| {
+        cfg.managed_store(std::path::Path::new(path))
+            .detection_file()
+    }));
     let shared = Arc::new(world::Shared {
+        detection,
         redis_state,
         identity,
         crawler: crawler.clone(),
@@ -270,6 +291,11 @@ async fn serve(
             }
         });
     }
+    let update_task = cfg
+        .rules_dir
+        .clone()
+        .filter(|_| cfg.rule_updates.mode != rules_update::Mode::Off)
+        .map(|dir| tokio::spawn(rules_update::watch(cfg.rule_updates.clone(), dir)));
     let acme_task = site_tls.acme.clone().map(|acme| {
         let mut stop = shutdown.subscribe();
         tokio::spawn(async move {
@@ -296,6 +322,9 @@ async fn serve(
         result = servers.join_next() => result,
     };
     let _ = shutdown.send(true);
+    if let Some(task) = update_task {
+        task.abort();
+    }
     match timeout(Duration::from_secs(cfg.timeouts.shutdown_seconds), async {
         while let Some(result) = servers.join_next().await {
             result??;

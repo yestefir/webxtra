@@ -14,6 +14,7 @@ pub(super) struct Admitted<'a> {
     pub forwarded_proto: HeaderValue,
     pub media: String,
     pub content_length: Option<u64>,
+    pub rule_packs: Vec<rule_packs::Pack>,
     pub body_limit: u64,
     pub multipart_body_route: bool,
     pub xml_body_route: bool,
@@ -51,7 +52,15 @@ impl<'a> Exchange<'a> {
         let (upstream, target_uri) = self.route(request).await?;
         let public_crawler_read = self.first_maintenance_gate(request, &target_uri).await?;
         let (handshake, forwarded_proto, media, content_length) = self.check_framing(request)?;
-        let policy = self.module_limits(request, content_length).await?;
+        let site = &self.site.site;
+        let rule_packs = self
+            .state
+            .detection
+            .packs(&site.name, site.rule_packs.as_deref());
+        let nextjs_active = rule_packs.contains(&rule_packs::Pack::Nextjs);
+        let policy = self
+            .module_limits(request, content_length, nextjs_active)
+            .await?;
         let multipart_body_route = self.state.paths.is_multipart_body(target_uri.path());
         let (body_limit, upload, upload_deadline, read_deadline) = self
             .body_limits(
@@ -60,6 +69,7 @@ impl<'a> Exchange<'a> {
                 &media,
                 &policy,
                 multipart_body_route,
+                nextjs_active,
                 content_length,
                 read_deadline,
             )
@@ -82,6 +92,7 @@ impl<'a> Exchange<'a> {
             forwarded_proto,
             media,
             content_length,
+            rule_packs,
             body_limit,
             multipart_body_route,
             upload,
@@ -288,11 +299,17 @@ impl<'a> Exchange<'a> {
         &self,
         request: &mut Request<Body>,
         content_length: Option<u64>,
+        nextjs_active: bool,
     ) -> Stage<Policy> {
         let &Exchange { site, modules, .. } = self;
         let audit = &self.audit;
         let policy = if let Some(clients) = modules {
-            let input = match Clients::limit_input(&site.site.name, &request, content_length) {
+            let input = match Clients::limit_input(
+                &site.site.name,
+                &request,
+                content_length,
+                nextjs_active,
+            ) {
                 Ok(input) => input,
                 Err(_) => return Err(error(StatusCode::BAD_REQUEST, "invalid content length")),
             };
@@ -332,6 +349,7 @@ impl<'a> Exchange<'a> {
         media: &str,
         policy: &Policy,
         multipart_body_route: bool,
+        nextjs_active: bool,
         content_length: Option<u64>,
         mut read_deadline: Option<tokio::time::Instant>,
     ) -> Stage<(
@@ -351,6 +369,7 @@ impl<'a> Exchange<'a> {
                 target_uri.path(),
                 &media,
                 multipart_body_route,
+                nextjs_active,
             ),
         };
         let upload = upload_body || is_upload_operation(request.method(), target_uri.path());

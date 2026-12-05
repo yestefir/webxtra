@@ -68,6 +68,8 @@ pub struct Shared {
     /// Shared so a replayed management request is still refused after a change.
     pub replay_nonces: admin::ReplayNonces,
     pub site_tls: Arc<crate::site_tls::Runtime>,
+    /// What was learned about each site's framework.
+    pub detection: Arc<waf::rule_packs::Registry>,
 }
 
 /// What opening the configuration produces, before anything is served.
@@ -141,6 +143,13 @@ pub async fn build(
     for listen in empty {
         groups.entry(listen.clone()).or_default();
     }
+    for site in &cfg.sites {
+        shared
+            .detection
+            .register(&site.name, &site.upstream, site.rule_packs.as_deref());
+    }
+    let names: Vec<&str> = cfg.sites.iter().map(|site| site.name.as_str()).collect();
+    shared.detection.retain(&names);
     let mut routers = BTreeMap::new();
     for (listen, sites) in groups {
         let state = Arc::new(
@@ -156,6 +165,7 @@ pub async fn build(
             .with_ip_policy(shared.reputation.clone(), shared.crawler.clone())
             .with_identity(shared.identity.clone(), shared.visitor_history.clone())
             .with_maintenance(maintenance.clone())
+            .with_detection(shared.detection.clone())
             .with_challenge(challenge.clone())
             .with_modules(
                 shared
@@ -212,6 +222,7 @@ pub async fn build(
                 managed: manager,
                 replay_nonces: shared.replay_nonces.clone(),
                 site_tls: shared.site_tls.clone(),
+                detection: shared.detection.clone(),
             },
         )
     });

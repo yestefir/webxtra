@@ -19,7 +19,7 @@ use reqwest::Url;
 use tokio::{sync::Semaphore, time::timeout};
 use tokio_util::task::TaskTracker;
 use tracing::warn;
-use waf::identity;
+use waf::{identity, rule_packs};
 
 use crate::{
     body_inspect, challenge,
@@ -68,6 +68,7 @@ struct SiteRuntime {
 
 pub struct AppState {
     sites: Vec<SiteRuntime>,
+    detection: Arc<rule_packs::Registry>,
     client_ips: Resolver,
     allow: Vec<IpNet>,
     block: Vec<IpNet>,

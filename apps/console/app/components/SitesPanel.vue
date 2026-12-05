@@ -104,7 +104,7 @@ function addSite() {
     rules_overlay_dir: null, ws_upstream: null, ws_routes: [], hosts: [], allowed_methods: [...methods],
     nextjs_image_hosts: [], allowed_paths: [], max_upload_bytes: null, max_body_bytes: null,
     max_action_bytes: null, max_chunk_bytes: null, chunk_paths: null, max_concurrent_requests: null,
-    challenge: false, identity: null,
+    challenge: false, identity: null, rule_packs: null,
   })
   selected.value = sites.value.length - 1
   dirty.value = true

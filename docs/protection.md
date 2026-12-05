@@ -91,15 +91,83 @@ The decompressor's working memory counts against the inspection memory quota.
   `expect://`.
 - **SQL injection** rules cover path, query and body.
 
-## Next.js checks
+## Application rule packs
 
-Controlled by the `nextjs` category: internal middleware headers, development
-endpoints, bodies on `GET` and `HEAD`, action size and private targets on the
-image endpoint. Remote image URLs must use a host listed in
-`sites[].nextjs_image_hosts` (an empty list refuses all remote targets) on port
-80 or 443. Host names are resolved with a 500 ms limit; private or unresolvable
-addresses are refused. Because the result cannot be pinned for the later request
-made by Next.js, also restrict egress and validate redirects in the application.
+Rule packs add checks for a specific application framework. A site that sets
+`rule_packs` gets exactly those: `[nextjs]`, or `[]` for the general rules only.
+
+A site without `rule_packs` is detected automatically from the responses its
+upstream sends to real traffic. No extra request is made and no request waits.
+
+| State | Next.js pack | How it is reached |
+|---|---|---|
+| Learning | on | Initial state |
+| Next.js | on | 3 responses carry a Next.js trace. This state stays until a reset |
+| General | off | 500 HTML pages without any trace |
+
+Traces are `x-powered-by: Next.js`, `x-nextjs-*` headers,
+`next-router-state-tree` in `Vary`, and `/_next/static` references in `Link` or
+in the first 64 KiB of an HTML page (compressed pages are decoded for this).
+What clients request is never counted. A clean page is a `200` HTML answer to a
+`GET`; one client address contributes at most 25. A single trace on a General
+site turns the pack on again.
+
+Progress is saved in `detection.json` in `managed_dir`. It starts over when the
+site's upstream address changes, or on a reset from the console or
+`POST /internal/config/detection/reset`. `GET /v1/config/detection` shows the
+state. Each instance learns on its own.
+
+An application that hides every trace, for example behind a proxy that strips
+headers and serves its pages from elsewhere, ends up as General. Set
+`rule_packs: [nextjs]` for such a site.
+
+### Updating rules
+
+Rules are also released, signed, from
+[webxtra-rules](https://github.com/yestefir/webxtra-rules). Install or update
+them into a directory used for nothing else, then point `rules_dir` at it:
+
+```sh
+waf --update-rules /var/lib/waf/rules
+```
+
+The signature is verified and every rule compiled before anything is written;
+an older version, or a failed download, leaves the installed rules in place.
+A running engine picks the files up through its rule reload. Keep your own
+rules in `rules_overlay_dir`: this directory is overwritten. `--from <dir>`
+installs a `bundle.json` and `bundle.json.sig` copied by hand.
+
+The running engine can also check on its own; this is off by default:
+
+```yaml
+rules_dir: /var/lib/waf/rules
+rule_updates:
+  mode: notify # off, notify (log only) or auto (install)
+  interval_hours: 24
+```
+
+It checks at startup and then every interval. Run `--update-rules` once before
+the first start, since the engine will not start with an empty rule directory.
+A change to `rule_updates` takes effect after a restart.
+
+### Next.js rule pack
+
+The pack checks internal middleware headers, development endpoints, GET or HEAD
+bodies, server action size, and remote image targets. Configure it per site:
+
+```yaml
+rule_packs: [nextjs]
+nextjs:
+  image_hosts: [images.example.com]
+  max_action_bytes: 1048576
+```
+
+An empty image host list refuses all remote targets. Listed domains must resolve
+to public addresses and use the standard HTTP or HTTPS port. The address lookup
+has a 500 ms limit. Also restrict egress and validate redirects in Next.js, since
+its subsequent lookup may resolve a different address. Existing
+`nextjs_image_hosts` and `max_action_bytes` settings remain fallback values for
+the pack settings. The `nextjs` rule category controls enforcement.
 
 ## Shielded paths
 
