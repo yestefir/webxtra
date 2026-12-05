@@ -121,6 +121,24 @@ An application that hides every trace, for example behind a proxy that strips
 headers and serves its pages from elsewhere, ends up as General. Set
 `rule_packs: [nextjs]` for such a site.
 
+### Updating rules
+
+Rules are also released, signed, from
+[webxtra-rules](https://github.com/yestefir/webxtra-rules). Install or update
+them into a directory used for nothing else, then point `rules_dir` at it:
+
+```sh
+waf --update-rules /var/lib/waf/rules
+```
+
+The signature is verified and every rule compiled before anything is written;
+an older version, or a failed download, leaves the installed rules in place.
+A running engine picks the files up through its rule reload. Keep your own
+rules in `rules_overlay_dir`: this directory is overwritten. `--from <dir>`
+installs a `bundle.json` and `bundle.json.sig` copied by hand.
+
+Updates are not fetched automatically.
+
 ### Next.js rule pack
 
 The pack checks internal middleware headers, development endpoints, GET or HEAD

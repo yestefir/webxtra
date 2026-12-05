@@ -26,6 +26,7 @@ mod reputation;
 mod request_spool;
 mod rest_api;
 mod rule_bank;
+mod rules_update;
 mod site_tls;
 mod upstream;
 mod visitors;
@@ -98,6 +99,21 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("usage: waf --migrate-settings settings.yml waf.yml".into());
         };
         return legacy_config::run(input.as_ref(), output.as_ref());
+    }
+    if args.next_if(|arg| arg == "--update-rules").is_some() {
+        let usage = "usage: waf --update-rules <rules directory> [--from <bundle directory>]";
+        let directory = args.next().ok_or(usage)?;
+        let from = match args.next().as_deref() {
+            None => None,
+            Some("--from") => Some(std::path::PathBuf::from(args.next().ok_or(usage)?)),
+            Some(_) => return Err(usage.into()),
+        };
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        return rules_update::run(directory.as_ref(), from.as_deref())
+            .await
+            .map_err(|error| error.to_string().into());
     }
     let check = args.next_if(|arg| arg == "--check").is_some();
     let path = args.next().unwrap_or_else(|| "waf.yml".into());
