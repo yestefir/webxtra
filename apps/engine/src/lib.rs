@@ -8,4 +8,5 @@ pub mod module;
 pub mod rule_packs;
 pub use rule_packs::nextjs;
 pub mod redis_state;
+pub mod playbook;
 pub mod rules;

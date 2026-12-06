@@ -60,7 +60,13 @@ impl AppState {
             maintenance: None,
             challenge: None,
             modules: None,
+            playbooks: None,
         }
+    }
+
+    pub fn with_playbooks(mut self, playbooks: Option<Arc<waf::playbook::Runtime>>) -> Self {
+        self.playbooks = playbooks.filter(|runtime| !runtime.is_empty());
+        self
     }
 
     pub fn with_detection(mut self, detection: Arc<rule_packs::Registry>) -> Self {

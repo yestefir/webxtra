@@ -14,6 +14,45 @@ pub(super) struct Screened<'a> {
     pub has_detection: bool,
 }
 
+impl Exchange<'_> {
+    /// Feeds the request head to the attack playbooks. Only a verdict that
+    /// stops the request is returned; everything else is recorded.
+    pub(super) fn playbook_head(&self) -> Option<Detection<'static>> {
+        let session = self.playbook.as_ref()?;
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .head();
+        self.playbook_outcome(outcome)
+    }
+
+    /// Feeds a window of the request body to the attack playbooks.
+    pub(super) fn playbook_body(&self, window: &[u8]) -> Option<Detection<'static>> {
+        let session = self.playbook.as_ref()?;
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .body(window);
+        self.playbook_outcome(outcome)
+    }
+
+    fn playbook_outcome(&self, outcome: waf::playbook::Outcome) -> Option<Detection<'static>> {
+        let verdict = outcome.enforced().cloned();
+        if verdict.is_none() {
+            for event in &outcome.events {
+                self.audit.record(
+                    &event.category,
+                    &format!("{}:{}", event.playbook, event.stage),
+                    &event.severity,
+                    if event.enforced { "blocked" } else { "monitored" },
+                    &event.message,
+                );
+            }
+        }
+        verdict.map(Detection::Playbook)
+    }
+}
+
 impl<'a> Exchange<'a> {
     pub(super) async fn screen(
         &self,
@@ -244,6 +283,9 @@ impl<'a> Exchange<'a> {
                 {
                     return Err(response);
                 }
+            }
+            if !allowed_ip && let Some(detection) = self.playbook_head() {
+                break 'checks Some(detection);
             }
             if modules.is_some() {
                 break 'checks None;

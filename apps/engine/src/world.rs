@@ -100,6 +100,7 @@ pub struct World {
     challenge: Option<Arc<Challenge>>,
     stop: watch::Sender<bool>,
     rule_reload: JoinHandle<()>,
+    playbook_reload: Option<JoinHandle<()>>,
 }
 
 impl World {
@@ -107,6 +108,9 @@ impl World {
     pub fn retire(self) {
         let _ = self.stop.send(true);
         self.rule_reload.abort();
+        if let Some(task) = self.playbook_reload {
+            task.abort();
+        }
     }
 }
 
@@ -150,6 +154,22 @@ pub async fn build(
     }
     let names: Vec<&str> = cfg.sites.iter().map(|site| site.name.as_str()).collect();
     shared.detection.retain(&names);
+    let playbooks = match &cfg.playbooks_dir {
+        Some(dir) => {
+            let program = waf::playbook::load_dir(dir, None)
+                .map_err(|error| format!("playbooks: {error}"))?;
+            tracing::info!(
+                playbooks = program.playbooks.len(),
+                dir = %dir.display(),
+                "attack playbooks loaded"
+            );
+            Some(waf::playbook::Runtime::new(
+                program,
+                waf::playbook::Limits::default(),
+            ))
+        }
+        None => None,
+    };
     let mut routers = BTreeMap::new();
     for (listen, sites) in groups {
         let state = Arc::new(
@@ -167,6 +187,7 @@ pub async fn build(
             .with_maintenance(maintenance.clone())
             .with_detection(shared.detection.clone())
             .with_challenge(challenge.clone())
+            .with_playbooks(playbooks.clone())
             .with_modules(
                 shared
                     .modular
@@ -227,11 +248,20 @@ pub async fn build(
         )
     });
     let (stop, stopped) = watch::channel(false);
+    let playbook_stop = stopped.clone();
     let rule_reload = tokio::spawn(rules.run(
         cfg.rule_reload_interval_seconds,
         shared.database.clone(),
         stopped,
     ));
+    let playbook_reload = cfg.playbooks_dir.clone().zip(playbooks).map(|(dir, runtime)| {
+        tokio::spawn(waf::playbook::watch(
+            dir,
+            runtime,
+            cfg.rule_reload_interval_seconds,
+            playbook_stop,
+        ))
+    });
     Ok(World {
         routers,
         admin,
@@ -239,6 +269,7 @@ pub async fn build(
         challenge,
         stop,
         rule_reload,
+        playbook_reload,
     })
 }
 

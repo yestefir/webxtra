@@ -16,6 +16,7 @@ impl Detection<'_> {
             Self::Ip => ("ip-blocklist", "ip_block", "medium"),
             Self::Reputation => ("reputation-ban", "reputation", "medium"),
             Self::NextJs(name) => (*name, nextjs::CATEGORY, "high"),
+            Self::Playbook(verdict) => (verdict.playbook.as_str(), verdict.category.as_str(), "high"),
             Self::Shield(violation) => (violation.decision().0, "path_shield", "medium"),
             Self::MissingUserAgent => ("empty-user-agent", "bad_user_agent", "medium"),
             Self::UnsupportedMethod => ("unsupported-http-method", "protocol", "medium"),
@@ -45,6 +46,7 @@ impl Detection<'_> {
             Self::ArchiveExtractionRisk => {
                 "archive entry path or link may escape its extraction root".into()
             }
+            Self::Playbook(verdict) => format!("playbook stage={}", verdict.reason()),
             _ if response => "response rule matched".into(),
             _ => String::new(),
         };
@@ -85,7 +87,7 @@ impl Detection<'_> {
                 response
             }
             Self::Rule(_) if response => withheld_response(),
-            Self::Rule(_) | Self::NextJs(_) | Self::UnsafeXml => {
+            Self::Rule(_) | Self::NextJs(_) | Self::Playbook(_) | Self::UnsafeXml => {
                 error(StatusCode::FORBIDDEN, "request blocked by waf")
             }
             Self::Shield(violation) => (

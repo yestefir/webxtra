@@ -37,6 +37,8 @@ struct Exchange<'a> {
     client_ip: IpAddr,
     trusted_peer: bool,
     peer: SocketAddr,
+    /// The visitor's progress through the attack playbooks.
+    playbook: Option<std::sync::Mutex<waf::playbook::Session>>,
 }
 
 /// A stage hands its result to the next one, or ends the exchange with the
@@ -130,7 +132,16 @@ impl<'a> Exchange<'a> {
             .events
             .audit(&site.site.name, client_ip, &request)
             .with_challenge(state.challenge.as_deref());
+        let playbook = state.playbooks.as_ref().map(|runtime| {
+            std::sync::Mutex::new(runtime.session(waf::playbook::RequestInfo::from_http(
+                client_ip,
+                request.method(),
+                request.uri(),
+                request.headers(),
+            )))
+        });
         Ok(Self {
+            playbook,
             state,
             site,
             mode,

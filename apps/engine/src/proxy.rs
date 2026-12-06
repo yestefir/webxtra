@@ -97,6 +97,7 @@ pub struct AppState {
     maintenance: Option<Arc<maintenance::Maintenance>>,
     challenge: Option<Arc<challenge::Challenge>>,
     modules: Option<Arc<Clients>>,
+    playbooks: Option<Arc<waf::playbook::Runtime>>,
 }
 
 impl AppState {}
@@ -140,6 +141,7 @@ struct ResponseRecordScanner {
 enum Detection<'a> {
     Rule(&'a Rule),
     NextJs(&'static str),
+    Playbook(waf::playbook::Verdict),
     Shield(ShieldViolation),
     Ip,
     Reputation,

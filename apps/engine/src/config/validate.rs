@@ -330,6 +330,12 @@ impl Config {
             }
             *dir = config_dir.join(&dir);
         }
+        if let Some(dir) = self.playbooks_dir.as_mut() {
+            if dir.as_os_str().is_empty() {
+                return Err("playbooks_dir must not be empty".into());
+            }
+            *dir = config_dir.join(&dir);
+        }
         if now
             .checked_add(std::time::Duration::from_secs(
                 self.rule_reload_interval_seconds,

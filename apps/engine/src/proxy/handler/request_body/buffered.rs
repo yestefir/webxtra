@@ -95,6 +95,12 @@ impl<'a> Exchange<'a> {
         if zip_body && let Err(response) = inspect_archive(bytes.clone()).await {
             return Err(*response);
         }
+        if boundary.is_none()
+            && let Some(detection) = self.playbook_body(&bytes)
+            && let Some(response) = detection.apply(&audit, mode, false).await
+        {
+            return Err(response);
+        }
         if boundary.is_some() {
             let inspection = if requires_full_body_scan {
                 body_inspect::inspect_buffered_multipart(
