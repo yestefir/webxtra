@@ -515,3 +515,58 @@ fn react2shell_records_the_shell_command_stage() {
         "{outcome:?}"
     );
 }
+
+// --- loading and reloading ------------------------------------------------
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("waf-playbook-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_missing_directory_is_an_empty_program() {
+    let program = load_dir(&scratch("none").join("absent"), None).unwrap();
+    assert!(program.playbooks.is_empty());
+}
+
+#[test]
+fn load_dir_reads_every_wxs_file_and_reports_the_file() {
+    let dir = scratch("files");
+    std::fs::write(dir.join("a.wxs"), BASIC).unwrap();
+    std::fs::write(dir.join("ignored.txt"), "not a script").unwrap();
+    assert_eq!(load_dir(&dir, None).unwrap().playbooks.len(), 1);
+    std::fs::write(dir.join("b.wxs"), "playbook x { stage s { when bogus == \"1\" } }").unwrap();
+    let error = load_dir(&dir, None).unwrap_err().to_string();
+    assert!(error.contains("b.wxs"), "{error}");
+}
+
+#[test]
+fn reload_keeps_progress_while_the_stages_are_unchanged() {
+    let dir = scratch("reload");
+    std::fs::write(dir.join("a.wxs"), BASIC).unwrap();
+    let runtime = Runtime::new(load_dir(&dir, None).unwrap(), Limits::default());
+    runtime.session(info("10.9.0.1", "GET", "/a", &[])).head_at(0);
+    // A changed score does not change the stages: progress stays.
+    std::fs::write(dir.join("a.wxs"), BASIC.replace("score +30", "score +31")).unwrap();
+    reload(&dir, &runtime, None).unwrap();
+    let hit = runtime.session(info("10.9.0.1", "GET", "/b", &[])).head_at(1000);
+    assert!(hit.enforced().is_some(), "progress survived the reload");
+    // A new stage name is a different attack: progress is dropped.
+    runtime.session(info("10.9.0.2", "GET", "/a", &[])).head_at(0);
+    std::fs::write(dir.join("a.wxs"), BASIC.replace("stage b", "stage c")).unwrap();
+    reload(&dir, &runtime, None).unwrap();
+    let fresh = runtime.session(info("10.9.0.2", "GET", "/b", &[])).head_at(1000);
+    assert!(fresh.deny.is_none());
+}
+
+#[test]
+fn a_broken_reload_keeps_the_loaded_playbooks() {
+    let dir = scratch("broken");
+    std::fs::write(dir.join("a.wxs"), BASIC).unwrap();
+    let runtime = Runtime::new(load_dir(&dir, None).unwrap(), Limits::default());
+    std::fs::write(dir.join("a.wxs"), "playbook {").unwrap();
+    assert!(reload(&dir, &runtime, None).is_err());
+    assert_eq!(runtime.program().playbooks.len(), 1);
+}

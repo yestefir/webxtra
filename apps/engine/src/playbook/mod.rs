@@ -102,6 +102,8 @@ pub fn load_dir(
         let source = fs::read_to_string(&file)
             .map_err(|error| Error::general(format!("{}: {error}", file.display())))?;
         let parsed = parser::parse(&source).map_err(|error| error.in_file(&file))?;
+        // Compiled alone first so an error names the file it is in.
+        compile::compile(parsed.clone(), known_rules).map_err(|error| error.in_file(&file))?;
         script.playbooks.extend(parsed.playbooks);
     }
     compile::compile(script, known_rules)
