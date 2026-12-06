@@ -134,3 +134,9 @@ the active snapshot plus up to five earlier ones are kept.
   rule counts.
 
 See the [management API](api/management-api.md#rules).
+
+## Attack playbooks
+
+Rules match one request. To follow an attack over several requests, as ordered
+stages per visitor, use [playbooks](playbooks.md). A playbook can react to a
+rule with `rule("name")`.

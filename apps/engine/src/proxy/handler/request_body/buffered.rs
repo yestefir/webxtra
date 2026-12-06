@@ -151,7 +151,10 @@ impl<'a> Exchange<'a> {
                 return Err(response);
             }
         } else if let Some(rule) = rules.request_body(&bytes, inspection_media, &scope)
-            && let Some(response) = Detection::Rule(rule).apply(&audit, mode, false).await
+            && let Some(response) = self
+                .playbook_rule(Detection::Rule(rule))
+                .apply(&audit, mode, false)
+                .await
         {
             return Err(response);
         }

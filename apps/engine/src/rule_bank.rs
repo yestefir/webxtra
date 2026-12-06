@@ -38,6 +38,15 @@ pub struct RuleSnapshot {
 }
 
 impl RuleSnapshot {
+    /// Every request rule name of the core and the sites.
+    pub fn request_rule_names(&self) -> std::collections::HashSet<String> {
+        std::iter::once(&self.core)
+            .chain(self.sites.values())
+            .flat_map(RuleSet::request_rule_names)
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub fn for_site(&self, name: &str) -> &RuleSet {
         self.sites.get(name).unwrap_or(&self.core)
     }

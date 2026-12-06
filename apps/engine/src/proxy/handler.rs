@@ -39,6 +39,8 @@ struct Exchange<'a> {
     peer: SocketAddr,
     /// The visitor's progress through the attack playbooks.
     playbook: Option<std::sync::Mutex<waf::playbook::Session>>,
+    /// A playbook asked for the browser challenge for this visitor.
+    challenge_forced: AtomicBool,
 }
 
 /// A stage hands its result to the next one, or ends the exchange with the
@@ -141,6 +143,7 @@ impl<'a> Exchange<'a> {
             )))
         });
         Ok(Self {
+            challenge_forced: AtomicBool::new(false),
             playbook,
             state,
             site,

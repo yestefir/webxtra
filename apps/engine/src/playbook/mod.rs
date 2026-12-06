@@ -110,8 +110,12 @@ pub fn load_dir(
 /// Loads the playbooks of `directory`. A script with an error is reported and
 /// the program in use stays; progress of visitors is kept for playbooks whose
 /// stages did not change.
-pub fn reload(directory: &Path, runtime: &Runtime) -> Result<(), Error> {
-    let program = load_dir(directory, None)?;
+pub fn reload(
+    directory: &Path,
+    runtime: &Runtime,
+    known_rules: Option<&HashSet<String>>,
+) -> Result<(), Error> {
+    let program = load_dir(directory, known_rules)?;
     if program.digest != runtime.program().digest {
         runtime.replace(program);
     }
@@ -123,6 +127,7 @@ pub async fn watch(
     directory: std::path::PathBuf,
     runtime: std::sync::Arc<Runtime>,
     seconds: u64,
+    known_rules: impl Fn() -> HashSet<String> + Send + 'static,
     mut stop: tokio::sync::watch::Receiver<bool>,
 ) {
     if seconds == 0 {
@@ -133,7 +138,7 @@ pub async fn watch(
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                if let Err(error) = reload(&directory, &runtime) {
+                if let Err(error) = reload(&directory, &runtime, Some(&known_rules())) {
                     tracing::warn!(%error, "playbook reload failed; keeping the loaded playbooks");
                 }
             }

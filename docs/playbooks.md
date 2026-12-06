@@ -68,11 +68,14 @@ Errors name the line and column.
 
 ## Limits to know about
 
-- `challenge` is accepted and recorded, but a playbook does not serve a
-  challenge page yet.
-- `rule("...")` is evaluated by the runtime, but the single-binary proxy does
-  not report built-in rule matches to it yet, and names are not checked against
-  the rule set at load time.
+- `challenge` serves the built-in browser challenge to the request that ran it,
+  when the challenge is enabled for the site, the WAF is in `block` mode and the
+  client is not in `ip_filter.allow`. A visitor who solves it carries the usual
+  clearance and passes. It works from stages that match on the request head; a
+  stage that matches on the body is too late for it. Later requests are not
+  challenged unless a stage runs `challenge` again (use `repeat`).
+- `rule("...")` sees the built-in request rules that matched in the single-binary
+  proxy. Rule names are checked at load time; an unknown name is an error.
 - A token split across two body windows is not seen by a stage regex.
 - State is not shared between processes (no Redis yet).
 - Only the single-binary proxy runs playbooks; the modular `rule-engine` does not.

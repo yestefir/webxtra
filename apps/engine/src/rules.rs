@@ -176,7 +176,15 @@ pub struct RuleSet {
     user_agent_patterns_present: bool,
 }
 
-impl RuleSet {}
+impl RuleSet {
+    /// Names of the rules that can match a request.
+    pub fn request_rule_names(&self) -> impl Iterator<Item = &str> {
+        self.requests
+            .iter()
+            .chain(&self.user_agents)
+            .map(|rule| rule.name.as_str())
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum JsonEncoding {

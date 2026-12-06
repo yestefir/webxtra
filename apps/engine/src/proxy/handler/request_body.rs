@@ -170,8 +170,10 @@ impl<'a> Exchange<'a> {
                     return Err(Box::new(response));
                 }
                 if let Some(rule) = local_rule
-                    && let Some(response) =
-                        Detection::Rule(rule).apply(audit_ref, mode, false).await
+                    && let Some(response) = self
+                        .playbook_rule(Detection::Rule(rule))
+                        .apply(audit_ref, mode, false)
+                        .await
                 {
                     local = Err(Box::new(response));
                 }

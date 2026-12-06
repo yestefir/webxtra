@@ -156,7 +156,8 @@ pub async fn build(
     shared.detection.retain(&names);
     let playbooks = match &cfg.playbooks_dir {
         Some(dir) => {
-            let program = waf::playbook::load_dir(dir, None)
+            let known = rules.snapshot().request_rule_names();
+            let program = waf::playbook::load_dir(dir, Some(&known))
                 .map_err(|error| format!("playbooks: {error}"))?;
             tracing::info!(
                 playbooks = program.playbooks.len(),
@@ -249,6 +250,7 @@ pub async fn build(
     });
     let (stop, stopped) = watch::channel(false);
     let playbook_stop = stopped.clone();
+    let known_rules = rules.clone();
     let rule_reload = tokio::spawn(rules.run(
         cfg.rule_reload_interval_seconds,
         shared.database.clone(),
@@ -259,6 +261,7 @@ pub async fn build(
             dir,
             runtime,
             cfg.rule_reload_interval_seconds,
+            move || known_rules.snapshot().request_rule_names(),
             playbook_stop,
         ))
     });

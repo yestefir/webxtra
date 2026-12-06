@@ -36,7 +36,24 @@ impl Exchange<'_> {
         self.playbook_outcome(outcome)
     }
 
+    /// Tells the playbooks that a built-in rule matched. A playbook that
+    /// reacts to it may turn the match into its own verdict.
+    pub(super) fn playbook_rule<'r>(&self, detection: Detection<'r>) -> Detection<'r> {
+        let (Some(session), Detection::Rule(rule)) = (self.playbook.as_ref(), &detection) else {
+            return detection;
+        };
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .rule(&rule.name);
+        self.playbook_outcome(outcome).unwrap_or(detection)
+    }
+
     fn playbook_outcome(&self, outcome: waf::playbook::Outcome) -> Option<Detection<'static>> {
+        if outcome.challenge {
+            self.challenge_forced
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
         let verdict = outcome.enforced().cloned();
         if verdict.is_none() {
             for event in &outcome.events {
@@ -359,6 +376,7 @@ impl<'a> Exchange<'a> {
                 .or_else(|| rules.request_head(&target_uri, request.headers(), &scope))
                 .map(Detection::Rule)
         };
+        let detection = detection.map(|detection| self.playbook_rule(detection));
         let inspect_requests = detection.is_none() || mode == Mode::Monitor;
         let has_detection = detection.is_some();
         if let Some(detection) = detection
