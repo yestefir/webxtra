@@ -91,35 +91,18 @@ The decompressor's working memory counts against the inspection memory quota.
   `expect://`.
 - **SQL injection** rules cover path, query and body.
 
-## Application rule packs
+## Application rules
 
-Rule packs add checks for a specific application framework. A site that sets
-`rule_packs` gets exactly those: `[nextjs]`, or `[]` for the general rules only.
+The engine ships no framework-specific checks. Protection for a framework such
+as Next.js is data: YAML rules and `.wxs` [playbooks](playbooks.md) kept in the
+[webxtra-rules](https://github.com/yestefir/webxtra-rules) repository, one
+folder per framework, each with a `protections.yaml` that lists the advisories
+it covers and the ones it does not.
 
-A site without `rule_packs` is detected automatically from the responses its
-upstream sends to real traffic. No extra request is made and no request waits.
-
-| State | Next.js pack | How it is reached |
-|---|---|---|
-| Learning | on | Initial state |
-| Next.js | on | 3 responses carry a Next.js trace. This state stays until a reset |
-| General | off | 500 HTML pages without any trace |
-
-Traces are `x-powered-by: Next.js`, `x-nextjs-*` headers,
-`next-router-state-tree` in `Vary`, and `/_next/static` references in `Link` or
-in the first 64 KiB of an HTML page (compressed pages are decoded for this).
-What clients request is never counted. A clean page is a `200` HTML answer to a
-`GET`; one client address contributes at most 25. A single trace on a General
-site turns the pack on again.
-
-Progress is saved in `detection.json` in `managed_dir`. It starts over when the
-site's upstream address changes, or on a reset from the console or
-`POST /internal/config/detection/reset`. `GET /v1/config/detection` shows the
-state. Each instance learns on its own.
-
-An application that hides every trace, for example behind a proxy that strips
-headers and serves its pages from elsewhere, ends up as General. Set
-`rule_packs: [nextjs]` for such a site.
+Rules apply to every site that loads them. There is no automatic framework
+detection and no per-site framework setting; a rule names the path, header or
+parameter that only that framework uses. Put framework playbooks in
+`playbooks_dir`.
 
 ### Updating rules
 
@@ -149,25 +132,6 @@ rule_updates:
 It checks at startup and then every interval. Run `--update-rules` once before
 the first start, since the engine will not start with an empty rule directory.
 A change to `rule_updates` takes effect after a restart.
-
-### Next.js rule pack
-
-The pack checks internal middleware headers, development endpoints, GET or HEAD
-bodies, server action size, and remote image targets. Configure it per site:
-
-```yaml
-rule_packs: [nextjs]
-nextjs:
-  image_hosts: [images.example.com]
-  max_action_bytes: 1048576
-```
-
-An empty image host list refuses all remote targets. Listed domains must resolve
-to public addresses and use the standard HTTP or HTTPS port. The address lookup
-has a 500 ms limit. Also restrict egress and validate redirects in Next.js, since
-its subsequent lookup may resolve a different address. Existing
-`nextjs_image_hosts` and `max_action_bytes` settings remain fallback values for
-the pack settings. The `nextjs` rule category controls enforcement.
 
 ## Shielded paths
 

@@ -102,9 +102,9 @@ function addSite() {
   sites.value.push({
     name: '', listen: base?.listen ?? '127.0.0.1:8080', upstream: 'http://127.0.0.1:3000', mode: null,
     rules_overlay_dir: null, ws_upstream: null, ws_routes: [], hosts: [], allowed_methods: [...methods],
-    nextjs_image_hosts: [], allowed_paths: [], max_upload_bytes: null, max_body_bytes: null,
+    allowed_paths: [], max_upload_bytes: null, max_body_bytes: null,
     max_action_bytes: null, max_chunk_bytes: null, chunk_paths: null, max_concurrent_requests: null,
-    challenge: false, identity: null, rule_packs: null,
+    challenge: false, identity: null,
   })
   selected.value = sites.value.length - 1
   dirty.value = true

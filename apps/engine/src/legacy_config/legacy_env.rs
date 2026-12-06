@@ -75,7 +75,6 @@ impl LegacyEnv {
             "xss",
             "path_traversal",
             "command_injection",
-            "nextjs",
             "reconnaissance",
             "header_injection",
             "ssrf",

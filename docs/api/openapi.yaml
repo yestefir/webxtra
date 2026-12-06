@@ -382,42 +382,6 @@ paths:
                         count: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /v1/config/detection:
-    get:
-      tags: [config]
-      summary: Framework detection state per site
-      operationId: getDetection
-      responses:
-        "200":
-          description: Site states
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Detection" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-  /internal/config/detection/reset:
-    post:
-      tags: [config]
-      summary: Forget what was learned about a site
-      operationId: resetDetection
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [site]
-              additionalProperties: false
-              properties:
-                site: { type: string }
-      responses:
-        "200":
-          description: Site states after the reset
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Detection" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: Unknown site }
   /v1/challenge/sites:
     get:
       tags: [challenge]
@@ -910,23 +874,6 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
-    Detection:
-      type: object
-      properties:
-        sites:
-          type: array
-          items:
-            type: object
-            properties:
-              site: { type: string }
-              mode: { type: string, enum: [auto, nextjs, general] }
-              state: { type: string, enum: [learning, nextjs, general] }
-              signals: { type: integer }
-              signals_required: { type: integer }
-              clean: { type: integer }
-              clean_required: { type: integer }
-              evidence: { type: [string, "null"] }
-              since: { type: integer, description: Unix seconds }
     Error:
       type: object
       required: [error]
@@ -1123,18 +1070,6 @@ components:
           type: array
           items: { type: string }
           description: Regular expressions; empty allows every path
-        rule_packs:
-          type: [array, "null"]
-          items: { type: string, enum: [nextjs] }
-          uniqueItems: true
-          description: Omit or set to null to discover packs from the upstream response
-        nextjs:
-          type: [object, "null"]
-          additionalProperties: false
-          properties:
-            image_hosts: { type: [array, "null"], items: { type: string } }
-            max_action_bytes: { type: [integer, "null"], minimum: 1 }
-        nextjs_image_hosts: { type: array, items: { type: string } }
         ws_upstream: { type: [string, "null"] }
         ws_routes:
           type: array

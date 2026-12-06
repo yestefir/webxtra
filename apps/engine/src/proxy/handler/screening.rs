@@ -89,12 +89,7 @@ impl<'a> Exchange<'a> {
         let target_uri = admitted.target_uri.clone();
         let mut allowed_ip = modules.is_none() && contains(&state.allow, client_ip);
         let modular_inspection = modules.map(|_| {
-            let mut inspection = Inspection::new(&site.site.name, client_ip, &request, &target_uri);
-            inspection.set_rule_packs(
-                &admitted.rule_packs,
-                site.site.nextjs_image_hosts(),
-                site.site.nextjs_max_action_bytes(&state.limits),
-            );
+            let inspection = Inspection::new(&site.site.name, client_ip, &request, &target_uri);
             inspection
         });
         let module_rules = self
@@ -125,7 +120,6 @@ impl<'a> Exchange<'a> {
             mode,
             modules,
             client_ip,
-            state,
             ..
         } = self;
         let audit = &self.audit;
@@ -208,11 +202,6 @@ impl<'a> Exchange<'a> {
             if &target_uri != request.uri() {
                 let mut original =
                     Inspection::new(&site.site.name, client_ip, &request, request.uri());
-                original.set_rule_packs(
-                    &admitted.rule_packs,
-                    site.site.nextjs_image_hosts(),
-                    site.site.nextjs_max_action_bytes(&state.limits),
-                );
                 original.set_rules_version(rule_settings.2);
                 if let Some(response) = module_gate(
                     clients,
@@ -270,7 +259,6 @@ impl<'a> Exchange<'a> {
         let audit = &self.audit;
         let target_uri = admitted.target_uri.clone();
         let method = method.clone();
-        let content_length = admitted.content_length;
         let public_crawler_read = admitted.public_crawler_read;
         let detection = 'checks: {
             let ua = request
@@ -312,31 +300,6 @@ impl<'a> Exchange<'a> {
             }
             if let Some(rule) = rules.user_agent(&ua, &scope) {
                 break 'checks Some(Detection::Rule(rule));
-            }
-            if admitted.rule_packs.contains(&rule_packs::Pack::Nextjs)
-                && scope.category_enabled(nextjs::CATEGORY)
-            {
-                let path = nextjs::path(&target_uri);
-                let normalized_scope = (path != target_uri.path()).then(|| {
-                    Scope::decoded(&state.categories, &state.exclusions, method.as_str(), &path)
-                });
-                let nextjs_scope = normalized_scope.as_ref().unwrap_or(&scope);
-                if let Some(name) = nextjs::inspect_request(
-                    &target_uri,
-                    &path,
-                    &method,
-                    request.headers(),
-                    content_length.unwrap_or(0),
-                    nextjs::RequestPolicy {
-                        image_hosts: site.site.nextjs_image_hosts(),
-                        max_action_bytes: site.site.nextjs_max_action_bytes(&state.limits),
-                    },
-                    nextjs_scope,
-                )
-                .await
-                {
-                    break 'checks Some(Detection::NextJs(name));
-                }
             }
             if !allowed_ip {
                 match state

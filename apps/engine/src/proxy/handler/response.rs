@@ -102,19 +102,7 @@ impl<'a> Exchange<'a> {
             .upstreams
             .header_timeout(false)
             .unwrap_or(state.upstream_timeout);
-        // Only an automatically configured site is watched for framework traces.
-        let observer = site.site.rule_packs.is_none().then(|| {
-            rule_packs::Observer::start(
-                &state.detection,
-                &site.site.name,
-                &site.site.upstream,
-                self.client_ip,
-                method,
-                status,
-                &headers,
-            )
-        });
-        let mut upstream_stream = rule_packs::observed(response.bytes_stream(), observer.flatten());
+        let mut upstream_stream = response.bytes_stream();
         let (prefix, remainder) = if inspect_response {
             self.inspect_buffered_response(
                 &mut upstream_stream,

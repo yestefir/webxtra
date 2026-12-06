@@ -385,7 +385,7 @@ fn comments_strings_and_raw_strings_lex() {
 
 // --- the shipped React2Shell script --------------------------------------
 
-const REACT2SHELL: &str = include_str!("../../playbooks/react2shell.wxs");
+const REACT2SHELL: &str = include_str!("testdata/react2shell.wxs");
 
 fn react2shell() -> Arc<Runtime> {
     build(REACT2SHELL)

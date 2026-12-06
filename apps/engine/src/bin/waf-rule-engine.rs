@@ -24,7 +24,6 @@ use tonic::Status;
 use waf::{
     body_inspect,
     module::{self, Hooks, Manifest},
-    nextjs,
     rules::{
         Exclusion, GO_REGEX_NEST_LIMIT, GO_REGEX_SIZE_LIMIT, Rule, RuleSet, Scope, go_regex_error,
         go_regex_pattern, read_files,
@@ -92,9 +91,6 @@ struct Inspection {
     window_continuation: bool,
     status: i64,
     rules_version: Option<u64>,
-    nextjs_image_hosts: Vec<String>,
-    rule_packs: Vec<waf::rule_packs::Pack>,
-    nextjs_max_action_bytes: Option<u64>,
 }
 
 #[derive(Clone, Copy)]

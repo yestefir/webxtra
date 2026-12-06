@@ -80,27 +80,6 @@ pub(super) async fn get_tls_status(State(state): State<AdminState>) -> Response 
     private_json(state.site_tls.status()).into_response()
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DetectionReset {
-    site: String,
-}
-
-pub(super) async fn get_detection(State(state): State<AdminState>) -> Response {
-    private_json(serde_json::json!({"sites": state.detection.status()}))
-}
-
-pub(super) async fn reset_detection(State(state): State<AdminState>, request: Request) -> Response {
-    let reset: DetectionReset = match body(&state, request).await {
-        Ok(value) => value,
-        Err(response) => return response,
-    };
-    if !state.detection.reset(&reset.site) {
-        return api_error(StatusCode::NOT_FOUND, "unknown site");
-    }
-    private_json(serde_json::json!({"sites": state.detection.status()}))
-}
-
 pub(super) async fn get_revisions(State(state): State<AdminState>) -> Response {
     match manager(&state) {
         Ok(manager) => answer(manager.revisions()),

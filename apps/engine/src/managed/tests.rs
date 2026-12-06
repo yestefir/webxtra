@@ -31,7 +31,6 @@ upstream: "http://127.0.0.1:3000"
 mode: monitor
 allowed_methods: [GET, POST]
 allowed_paths: ['^/api/', '^/status$']
-nextjs_image_hosts: [images.test]
 max_body_bytes: 2048
 chunk_paths: [upload/chunk]
 ws_upstream: "http://127.0.0.1:3001"

@@ -33,9 +33,6 @@ impl<'de> Deserialize<'de> for Inspection {
                         "window_continuation",
                         "status",
                         "rules_version",
-                        "nextjs_image_hosts",
-                        "rule_packs",
-                        "nextjs_max_action_bytes",
                     ]
                     .into_iter()
                     .find(|field| waf::module::go_json_field_eq(&key, field));
@@ -82,19 +79,6 @@ impl<'de> Deserialize<'de> for Inspection {
                         }
                         Some("rules_version") => {
                             request.rules_version = fields.next_value::<Option<u64>>()?;
-                        }
-                        Some("rule_packs") => {
-                            request.rule_packs = fields
-                                .next_value::<Option<Vec<waf::rule_packs::Pack>>>()?
-                                .unwrap_or_default();
-                        }
-                        Some("nextjs_max_action_bytes") => {
-                            request.nextjs_max_action_bytes = fields.next_value::<Option<u64>>()?;
-                        }
-                        Some("nextjs_image_hosts") => {
-                            request.nextjs_image_hosts = fields
-                                .next_value::<Option<Vec<String>>>()?
-                                .unwrap_or_default();
                         }
                         _ => {
                             let _: IgnoredAny = fields.next_value()?;

@@ -15,7 +15,6 @@ impl Detection<'_> {
             ),
             Self::Ip => ("ip-blocklist", "ip_block", "medium"),
             Self::Reputation => ("reputation-ban", "reputation", "medium"),
-            Self::NextJs(name) => (*name, nextjs::CATEGORY, "high"),
             Self::Playbook(verdict) => (verdict.playbook.as_str(), verdict.category.as_str(), "high"),
             Self::Shield(violation) => (violation.decision().0, "path_shield", "medium"),
             Self::MissingUserAgent => ("empty-user-agent", "bad_user_agent", "medium"),
@@ -87,7 +86,7 @@ impl Detection<'_> {
                 response
             }
             Self::Rule(_) if response => withheld_response(),
-            Self::Rule(_) | Self::NextJs(_) | Self::Playbook(_) | Self::UnsafeXml => {
+            Self::Rule(_) | Self::Playbook(_) | Self::UnsafeXml => {
                 error(StatusCode::FORBIDDEN, "request blocked by waf")
             }
             Self::Shield(violation) => (

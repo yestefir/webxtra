@@ -20,10 +20,6 @@ impl Store {
         Self { dir }
     }
 
-    pub fn detection_file(&self) -> PathBuf {
-        self.dir.join("detection.json")
-    }
-
     fn published_path(&self) -> PathBuf {
         self.dir.join("published.json")
     }
