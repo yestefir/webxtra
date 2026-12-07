@@ -120,6 +120,19 @@ A running engine picks the files up through its rule reload. Keep your own
 rules in `rules_overlay_dir`: this directory is overwritten. `--from <dir>`
 installs a `bundle.json` and `bundle.json.sig` copied by hand.
 
+A release also carries the [framework rules](playbooks.md#frameworks): for each
+framework its `info.yml`, `advisories.json` and playbooks. They are checked like
+the rules (the playbooks must compile) and installed as a whole into
+`<rules_dir>/frameworks`, replacing the previous set; a release without them
+removes it. Point `frameworks_dir` at that folder to use them:
+
+```yaml
+rules_dir: /var/lib/waf/rules
+frameworks_dir: /var/lib/waf/rules/frameworks
+```
+
+An engine that predates the field installs the general rules and ignores them.
+
 The running engine can also check on its own; this is off by default:
 
 ```yaml
