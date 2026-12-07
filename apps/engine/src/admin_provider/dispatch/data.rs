@@ -12,7 +12,7 @@ pub(super) async fn list_bans(call: Call) -> Result<Response, Status> {
         services.reputation.as_ref(),
         "reputation.bans.list",
         timeout,
-        json!({"error":"reputation kapalı"}),
+        json!({"error":"Reputation is disabled"}),
     )
     .await
 }
@@ -127,24 +127,24 @@ pub(super) async fn add_ban(call: Call) -> Result<Response, Status> {
     } = call;
     let (status, body): (u16, Value) = {
         let Some(client) = services.reputation.as_ref() else {
-            return make_response(503, json!({"error":"reputation kapalı"}));
+            return make_response(503, json!({"error":"Reputation is disabled"}));
         };
         let input = match strict_json(&request.body, &["ip", "reason", "hours"], &[]) {
             Ok(v) => v,
-            Err(_) => return make_response(400, json!({"error":"ip gerekli"})),
+            Err(_) => return make_response(400, json!({"error":"ip is required"})),
         };
         if input.get("reason").is_some_and(|value| !value.is_string())
             || input
                 .get("hours")
                 .is_some_and(|value| value.as_i64().is_none())
         {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         }
         let Some(raw_ip) = input.get("ip").and_then(Value::as_str) else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let Ok(ip) = raw_ip.trim().parse::<std::net::IpAddr>() else {
-            return make_response(400, json!({"error":"geçerli bir IP adresi gerekli"}));
+            return make_response(400, json!({"error":"A valid IP address is required"}));
         };
         let ip = ip.to_string();
         let hours = match input.get("hours") {
@@ -154,13 +154,16 @@ pub(super) async fn add_ban(call: Call) -> Result<Response, Status> {
                 None => {
                     return make_response(
                         400,
-                        json!({"error":"süre 0 ile 8760 saat arasında olmalı"}),
+                        json!({"error":"Duration must be between 0 and 8760 hours"}),
                     );
                 }
             },
         };
         if !(0..=8760).contains(&hours) {
-            return make_response(400, json!({"error":"süre 0 ile 8760 saat arasında olmalı"}));
+            return make_response(
+                400,
+                json!({"error":"Duration must be between 0 and 8760 hours"}),
+            );
         }
         let reason = input
             .get("reason")
@@ -194,17 +197,17 @@ pub(super) async fn remove_ban(call: Call) -> Result<Response, Status> {
     } = call;
     let (status, body): (u16, Value) = {
         let Some(client) = services.reputation.as_ref() else {
-            return make_response(503, json!({"error":"reputation kapalı"}));
+            return make_response(503, json!({"error":"Reputation is disabled"}));
         };
         let Some(raw_ip) = url
             .query_pairs()
             .find(|(key, _)| key == "ip")
             .map(|(_, v)| v.into_owned())
         else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let Ok(ip) = raw_ip.trim().parse::<std::net::IpAddr>() else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let ip = ip.to_string();
         if client

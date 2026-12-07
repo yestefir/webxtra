@@ -41,16 +41,25 @@ impl<'a> Exchange<'a> {
             }
         };
         if !remainder.is_empty() {
-            return Err(blocked(
-                &audit,
+            if self.mode == Mode::Block {
+                return Err(blocked(
+                    &audit,
+                    "limit",
+                    "response-inspection-limit",
+                    error(
+                        StatusCode::BAD_GATEWAY,
+                        "upstream response exceeds inspection limit",
+                    ),
+                )
+                .await);
+            }
+            audit.record(
                 "limit",
                 "response-inspection-limit",
-                error(
-                    StatusCode::BAD_GATEWAY,
-                    "upstream response exceeds inspection limit",
-                ),
-            )
-            .await);
+                "medium",
+                "monitored",
+                "response exceeds the inspection limit; only its first part was inspected",
+            );
         }
         if body_inspect::is_zip_candidate(&prefix) {
             self.inspect_response_archive(&prefix, admitted, screened, status, rules, scope)
@@ -217,7 +226,9 @@ impl<'a> Exchange<'a> {
             if prefix.len() > clients.sample_bytes {
                 let window = clients.sample_bytes.max(4097);
                 let overlap = crate::rules::MAX_BASE64_RULE_OVERLAP_BYTES.min(window - 1);
-                if response_width.is_none_or(|width| width > overlap.saturating_add(1)) {
+                if response_width.is_none_or(|width| width > overlap.saturating_add(1))
+                    && self.mode == Mode::Block
+                {
                     return Err(blocked(
                         &audit,
                         "limit",

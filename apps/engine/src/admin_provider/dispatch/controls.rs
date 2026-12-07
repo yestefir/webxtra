@@ -12,7 +12,7 @@ pub(super) async fn challenge_status(call: Call) -> Result<Response, Status> {
         services.challenge.as_ref(),
         "challenge.status",
         timeout,
-        json!({"error":"challenge yapılandırılmamış"}),
+        json!({"error":"Challenge is not configured"}),
     )
     .await
 }
@@ -68,7 +68,7 @@ pub(super) async fn challenge_sites(call: Call) -> Result<Response, Status> {
             return make_response(400, json!({"error":"invalid site"}));
         }
         let Some(client) = services.challenge.as_ref() else {
-            return make_response(503, json!({"error":"challenge yapılandırılmamış"}));
+            return make_response(503, json!({"error":"Challenge is not configured"}));
         };
         match client
             .call_with_context_timeout::<_, Box<RawValue>>(
@@ -95,14 +95,14 @@ pub(super) async fn set_challenge_site(call: Call) -> Result<Response, Status> {
     } = call;
     {
         let Some(client) = services.challenge.as_ref() else {
-            return make_response(503, json!({"error":"challenge yapılandırılmamış"}));
+            return make_response(503, json!({"error":"Challenge is not configured"}));
         };
         let input = match strict_json(&request.body, &["site", "enabled"], &["enabled"]) {
             Ok(v) => v,
             Err(_) => {
                 return make_response(
                     400,
-                    json!({"error":"site ve enabled (true, false veya null) gerekli"}),
+                    json!({"error":"site and enabled (true, false, or null) are required"}),
                 );
             }
         };
@@ -115,7 +115,7 @@ pub(super) async fn set_challenge_site(call: Call) -> Result<Response, Status> {
             Err(_) => {
                 return make_response(
                     400,
-                    json!({"error":"site ve enabled (true, false veya null) gerekli"}),
+                    json!({"error":"site and enabled (true, false, or null) are required"}),
                 );
             }
         };
@@ -124,7 +124,7 @@ pub(super) async fn set_challenge_site(call: Call) -> Result<Response, Status> {
             .cloned()
             .filter(|value| value.is_null() || value.is_boolean());
         let Some(enabled) = enabled else {
-            return make_response(400, json!({"error":"enabled true, false veya null olmalı"}));
+            return make_response(400, json!({"error":"enabled must be true, false, or null"}));
         };
         match client
             .call_with_context_timeout::<_, Box<RawValue>>(
@@ -157,14 +157,20 @@ pub(super) async fn set_maintenance(call: Call) -> Result<Response, Status> {
         let input = match strict_json(&request.body, &fields, &["enabled"]) {
             Ok(v) => v,
             Err(_) => {
-                return make_response(400, json!({"error":"enabled ve pozitif version gerekli"}));
+                return make_response(
+                    400,
+                    json!({"error":"enabled and a positive version are required"}),
+                );
             }
         };
         if input["enabled"].as_bool().is_none()
             || input["version"].as_u64().unwrap_or(0) == 0
             || input.get("site").is_some_and(|site| !site.is_string())
         {
-            return make_response(400, json!({"error":"enabled ve pozitif version gerekli"}));
+            return make_response(
+                400,
+                json!({"error":"enabled and a positive version are required"}),
+            );
         }
         let state = json!({"enabled":input["enabled"],"version":input["version"]});
         let mut update = state.clone();

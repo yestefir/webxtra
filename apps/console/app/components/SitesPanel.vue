@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { ChevronRight, History, Plus, Rocket, Save, TriangleAlert, Undo2 } from '@lucide/vue'
 
+const { t, formatLocale, translateError, formatCount } = useConsoleLocale()
+
 type Site = Record<string, any>
 type Kind = 'added' | 'removed' | 'changed'
 type Change = { site: string; kind: Kind; fields: string[] }
@@ -27,7 +29,7 @@ const selected = ref<number | null>(null)
 const dirty = ref(false)
 const busy = ref(false)
 const error = ref('')
-const notice = ref('')
+const notice = ref<(() => string) | null>(null)
 const note = ref('')
 const history = ref<Revision[]>([])
 const showHistory = ref(false)
@@ -40,8 +42,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   try {
     return await $fetch<T>(`/api/manage/${path}`, { method: method as 'GET', body: body as Record<string, unknown> })
   } catch (reason) {
-    const data = (reason as { data?: { error?: string; statusMessage?: string } }).data
-    throw new Error(data?.error ?? data?.statusMessage ?? (reason as Error).message)
+    throw new Error(readConsoleError(reason))
   }
 }
 
@@ -76,7 +77,7 @@ async function loadLive() {
 async function run(action: () => Promise<void>) {
   busy.value = true
   error.value = ''
-  notice.value = ''
+  notice.value = null
   try {
     await action()
   } catch (reason) {
@@ -96,12 +97,12 @@ const changes = computed(() => state.value?.draft?.changes ?? [])
 const pageChanges = computed(() => state.value?.draft?.page_changes ?? [])
 const hasDraft = computed(() => state.value?.draft != null)
 const publishedNames = computed(() => new Set((state.value?.published.sites ?? []).map((site) => site.name)))
-const when = (seconds: number) => (seconds ? new Date(seconds * 1000).toLocaleString('tr-TR') : '—')
-const modeLabel = (mode: unknown) => ({ block: 'Engelle', monitor: 'İzle' }[String(mode)] ?? 'Genel ayar')
-const kindLabel = { added: 'eklendi', removed: 'silindi', changed: 'değişti' }
+const when = (seconds: number) => (seconds ? new Date(seconds * 1000).toLocaleString(formatLocale.value) : '—')
+const modeLabel = (mode: unknown) => t(mode === 'block' ? 'block' : mode === 'monitor' ? 'monitor' : 'globalDefault')
+const kindLabel = { added: 'added', removed: 'removed', changed: 'changed' } as const
 const summary = computed(() => [
-  changes.value.length ? `${changes.value.length} site` : '',
-  pageChanges.value.length ? `${pageChanges.value.length} sayfa dosyası` : '',
+  changes.value.length ? formatCount('site', changes.value.length) : '',
+  pageChanges.value.length ? formatCount('page', pageChanges.value.length) : '',
 ].filter(Boolean).join(' · '))
 
 function addSite() {
@@ -125,20 +126,20 @@ function removeSite(index: number) {
 
 const saveDraft = () => run(async () => {
   adopt(await call<State>('config/draft', 'PUT', { sites: sites.value }))
-  notice.value = 'Taslak kaydedildi. Yayınlanana kadar canlıyı etkilemez.'
+  notice.value = () => t('draftSaved')
 })
 const discard = () => run(async () => {
   adopt(await call<State>('config/draft', 'DELETE'))
-  notice.value = 'Taslak silindi.'
+  notice.value = () => t('draftDiscarded')
 })
 const publish = () => run(async () => {
   const next = await call<State>('config/publish', 'POST', { note: note.value, base_revision: state.value?.published.revision })
   adopt(next)
   note.value = ''
   showDiff.value = false
-  notice.value = next.pending_restart.length
-    ? `Yayınlandı. Yeniden başlatma bekleyen dinleyiciler: ${next.pending_restart.join(', ')}`
-    : `Revizyon ${next.published.revision} canlıda.`
+  notice.value = () => next.pending_restart.length
+    ? t('publishedPendingRestart', { listeners: next.pending_restart.join(', ') })
+    : t('revisionLive', { revision: next.published.revision })
   await loadLive()
 })
 const showRevisions = () => run(async () => {
@@ -148,7 +149,7 @@ const showRevisions = () => run(async () => {
 const restore = (revision: number) => run(async () => {
   adopt(await call<State>('config/rollback', 'POST', { revision }))
   showHistory.value = false
-  notice.value = `Revizyon ${revision} yeni bir revizyon olarak canlıya alındı.`
+  notice.value = () => t('revisionRestored', { revision })
   await loadLive()
 })
 </script>
@@ -157,59 +158,59 @@ const restore = (revision: number) => run(async () => {
   <section class="panel sites-panel">
     <div class="panel-heading">
       <div>
-        <h2>Siteler</h2>
+        <h2>{{ t('sites') }}</h2>
         <p class="sub">
-          Revizyon {{ state?.published.revision ?? '—' }}
-          <template v-if="state?.source === 'file'"> · yapılandırma dosyasından</template>
+          {{ t('revision', { revision: state?.published.revision ?? '—' }) }}
+          <template v-if="state?.source === 'file'"> · {{ t('fromConfig') }}</template>
           <template v-else> · {{ when(state?.published.updated_at ?? 0) }}</template>
         </p>
       </div>
       <div class="bar">
-        <button class="secondary-button" :disabled="busy" @click="showRevisions"><History :size="15" /> Geçmiş</button>
-        <button class="secondary-button" :disabled="busy" @click="addSite"><Plus :size="15" /> Site ekle</button>
+        <button class="secondary-button" :disabled="busy" @click="showRevisions"><History :size="15" /> {{ t('history') }}</button>
+        <button class="secondary-button" :disabled="busy" @click="addSite"><Plus :size="15" /> {{ t('addSite') }}</button>
       </div>
     </div>
 
-    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ error }}</p>
-    <p v-if="notice" class="msg good">{{ notice }}</p>
+    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ translateError(error) }}</p>
+    <p v-if="notice" class="msg good">{{ notice() }}</p>
     <p v-if="state?.pending_restart.length" class="msg warn">
-      <TriangleAlert :size="15" /> Bu dinleyicilerdeki değişiklikler yeniden başlatınca uygulanacak.
+      <TriangleAlert :size="15" /> {{ t('listenersPendingRestart') }}
       {{ state.pending_restart.join(', ') }}
     </p>
 
     <div v-if="dirty || hasDraft" class="draftbar">
       <div class="what">
-        <b>{{ dirty ? 'Kaydedilmemiş değişiklikler' : 'Yayınlanmamış taslak' }}</b>
-        <span class="sub">{{ dirty ? 'Önce taslağa kaydedin' : summary || 'Değişiklik yok' }}</span>
-        <button v-if="!dirty && (changes.length || pageChanges.length)" class="text-button" @click="showDiff = !showDiff">{{ showDiff ? 'Gizle' : 'Ayrıntı' }}</button>
+        <b>{{ dirty ? t('unsavedChanges') : t('unpublishedDraft') }}</b>
+        <span class="sub">{{ dirty ? t('saveFirst') : summary || t('noChanges') }}</span>
+        <button v-if="!dirty && (changes.length || pageChanges.length)" class="text-button" @click="showDiff = !showDiff">{{ showDiff ? t('hideChangeDetails') : t('showChangeDetails') }}</button>
       </div>
       <div class="bar">
-        <button v-if="dirty" class="primary-button" :disabled="busy" @click="saveDraft"><Save :size="15" /> Taslağa kaydet</button>
+        <button v-if="dirty" class="primary-button" :disabled="busy" @click="saveDraft"><Save :size="15" /> {{ t('saveDraft') }}</button>
         <template v-else>
-          <input v-model="note" class="note" maxlength="200" placeholder="Yayın notu (isteğe bağlı)" />
-          <button class="secondary-button" :disabled="busy" @click="discard"><Undo2 :size="15" /> Taslağı sil</button>
-          <button class="primary-button" :disabled="busy" @click="publish"><Rocket :size="15" /> Yayınla</button>
+          <input v-model="note" class="note" maxlength="200" :placeholder="t('publishNote')" />
+          <button class="secondary-button" :disabled="busy" @click="discard"><Undo2 :size="15" /> {{ t('discardDraft') }}</button>
+          <button class="primary-button" :disabled="busy" @click="publish"><Rocket :size="15" /> {{ t('publish') }}</button>
         </template>
-        <button v-if="dirty" class="secondary-button" :disabled="busy" @click="load"><Undo2 :size="15" /> Vazgeç</button>
+        <button v-if="dirty" class="secondary-button" :disabled="busy" @click="load"><Undo2 :size="15" /> {{ t('cancel') }}</button>
       </div>
     </div>
     <ul v-if="showDiff && !dirty" class="diff">
       <li v-for="change in changes" :key="`${change.site}-${change.kind}`">
-        <span class="tag" :class="change.kind">{{ kindLabel[change.kind] }}</span>
+        <span class="tag" :class="change.kind">{{ t(kindLabel[change.kind]) }}</span>
         {{ change.site }}<template v-if="change.fields.length"> · {{ change.fields.join(', ') }}</template>
       </li>
       <li v-for="change in pageChanges" :key="change.path">
-        <span class="tag" :class="change.kind">{{ kindLabel[change.kind] }}</span> sayfa · <code>{{ change.path }}</code>
+        <span class="tag" :class="change.kind">{{ t(kindLabel[change.kind]) }}</span> {{ t('page') }} · <code>{{ change.path }}</code>
       </li>
     </ul>
 
     <div v-if="showHistory" class="history">
-      <div class="row-head"><b>Önceki revizyonlar</b><button class="text-button" @click="showHistory = false">Kapat</button></div>
-      <p v-if="!history.length" class="sub">Henüz yayınlanmış revizyon yok.</p>
+      <div class="row-head"><b>{{ t('previousRevisions') }}</b><button class="text-button" @click="showHistory = false">{{ t('close') }}</button></div>
+      <p v-if="!history.length" class="sub">{{ t('noRevisions') }}</p>
       <div v-for="item in history" :key="item.revision" class="revision">
-        <span><b>#{{ item.revision }}</b> {{ item.note || 'Not yok' }}</span>
-        <span class="sub">{{ item.sites }} site<template v-if="item.pages"> · {{ item.pages }} sayfa dosyası</template> · {{ when(item.updated_at) }}</span>
-        <button class="secondary-button small" :disabled="busy" @click="restore(item.revision)"><Undo2 :size="14" /> Geri yükle</button>
+        <span><b>#{{ item.revision }}</b> {{ item.note || t('noNote') }}</span>
+        <span class="sub">{{ formatCount('site', item.sites) }}<template v-if="item.pages"> · {{ formatCount('page', item.pages) }}</template> · {{ when(item.updated_at) }}</span>
+        <button class="secondary-button small" :disabled="busy" @click="restore(item.revision)"><Undo2 :size="14" /> {{ t('restore') }}</button>
       </div>
     </div>
 
@@ -220,14 +221,14 @@ const restore = (revision: number) => run(async () => {
     />
 
     <table v-else-if="sites.length" class="list">
-      <thead><tr><th>Site</th><th>Host adları</th><th>Upstream</th><th>Framework</th><th>Mod</th><th>Durum</th><th></th></tr></thead>
+      <thead><tr><th>{{ t('site') }}</th><th>{{ t('hostNames') }}</th><th>{{ t('upstream') }}</th><th>{{ t('framework') }}</th><th>{{ t('mode') }}</th><th>{{ t('status') }}</th><th></th></tr></thead>
       <tbody>
         <tr v-for="(site, index) in sites" :key="index" @click="selected = index">
           <td>
-            <b>{{ site.name || 'Yeni site' }}</b>
-            <span v-if="!publishedNames.has(site.name)" class="tag added">yeni</span>
+            <b>{{ site.name || t('newSite') }}</b>
+            <span v-if="!publishedNames.has(site.name)" class="tag added">{{ t('new') }}</span>
           </td>
-          <td class="mono">{{ site.hosts?.length ? site.hosts.join(', ') : 'tüm diğer hostlar' }}</td>
+          <td class="mono">{{ site.hosts?.length ? site.hosts.join(', ') : t('allOtherHosts') }}</td>
           <td class="mono">{{ site.upstream }}</td>
           <td>
             <span v-for="item in detected[site.name] ?? []" :key="item.name" class="badge">{{ item.name }}{{ item.version ? ` ${item.version}` : '' }}</span>
@@ -235,15 +236,15 @@ const restore = (revision: number) => run(async () => {
           </td>
           <td>{{ modeLabel(site.mode) }}</td>
           <td class="badges">
-            <span v-if="live.maintenance[site.name]?.active" class="badge warn">Bakımda</span>
-            <span v-if="live.challenge[site.name]?.enabled" class="badge">Challenge</span>
+            <span v-if="live.maintenance[site.name]?.active" class="badge warn">{{ t('underMaintenance') }}</span>
+            <span v-if="live.challenge[site.name]?.enabled" class="badge">{{ t('challengeShort') }}</span>
             <span v-if="!live.maintenance[site.name]?.active && !live.challenge[site.name]?.enabled" class="sub">—</span>
           </td>
           <td class="go"><ChevronRight :size="16" /></td>
         </tr>
       </tbody>
     </table>
-    <p v-else class="sub">Henüz site yok.</p>
+    <p v-else class="sub">{{ t('noSites') }}</p>
   </section>
 </template>
 

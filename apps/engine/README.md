@@ -5,6 +5,9 @@ documentation is in [`docs/`](../../docs/README.md).
 
 ## Build and run
 
+From the repository root, run `git submodule update --init` before building
+the engine locally or with Docker.
+
 ```sh
 cp waf.yml.example waf.yml
 cargo run --locked -- --check waf.yml      # validate settings and rules
@@ -26,7 +29,8 @@ Site-specific topology and service configuration belong to the deployment.
 | `pages/` | Built-in challenge and maintenance pages |
 | `modules/`, `config/` | Module manifests and configuration templates |
 | `tests/` | Integration tests and the acceptance Compose setup |
-| `vendor/` | libinjection and patched SQLx crates, under their own licenses |
+| `third-party/libinjection/` | Upstream libinjection v4.0.3, pinned as a Git submodule |
+| `vendor/` | SQLx crates with Webxtra’s PostgreSQL connection and TLS patches |
 | `waf.yml.example` | Example configuration |
 | `waf.compose.yml` | Configuration used by the root Compose setup |
 

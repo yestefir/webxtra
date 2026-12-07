@@ -109,6 +109,9 @@ Errors name the line and column.
   denies. Start each new playbook in monitor mode and read the events first.
 - `mode block` denies with 403 when a stage runs `deny` or `block`, and refuses
   later requests of a banned visitor until the ban ends.
+- A site (or the whole engine) in `mode: monitor` overrides both: its playbooks
+  record events as `monitored` and never deny, ban or challenge, whatever their
+  own `mode` says.
 - Request heads are fed to the stages at screening; request bodies are fed
   window by window while they are inspected. A body stage can follow a head
   stage in the same request.

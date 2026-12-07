@@ -44,14 +44,22 @@ The default Compose setup has no Redis, so the challenge is off. To turn it on:
    ```
 
 2. Add `WAF_CHALLENGE_SECRET=<random value of 32 bytes or more>` to `.env`.
-3. Append to `apps/engine/waf.compose.yml`, or to your own
-   [`WAF_CONFIG`](multi-site.md#with-docker-compose) file:
+3. In `apps/engine/waf.compose.yml` or your own
+   [`WAF_CONFIG`](multi-site.md#with-docker-compose) file, set `redis.url` to the
+   Redis service address. Add the top-level `redis` section if it is missing.
 
    ```yaml
    redis:
      url: "redis://redis:6379/0"
+   ```
 
+   Add `enabled` and the `console` site override to the existing `challenge`
+   section. The section in the default Compose configuration then looks like
+   this:
+
+   ```yaml
    challenge:
+     site_overrides_file: /var/lib/waf/site-overrides.json
      enabled: true
      sites:
        console:

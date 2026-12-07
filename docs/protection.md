@@ -164,7 +164,7 @@ Text, JSON, XML, JavaScript, CSS and Next.js RSC responses within
 | Situation | Block mode | Monitor mode |
 |---|---|---|
 | A response rule matches the body or headers | Generic `500` replaces the upstream response | Event recorded |
-| Inspectable response larger than the limit | `502` | |
+| Inspectable response larger than the limit | `502` | Recorded and forwarded; the first part is still scanned |
 | Unsupported content encoding on an inspectable type | `502` | Recorded and forwarded |
 | `206 Partial Content` with response rules active | `502`, so matches cannot be split across ranges | Recorded, scanned and forwarded |
 | More than one `Content-Type` header | `502` | Recorded; body not scanned |

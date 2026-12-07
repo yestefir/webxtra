@@ -50,18 +50,25 @@ impl Exchange<'_> {
     }
 
     fn playbook_outcome(&self, outcome: waf::playbook::Outcome) -> Option<Detection<'static>> {
-        if outcome.challenge {
+        // Monitor mode observes only: a playbook written with `mode block`
+        // must not deny or challenge while the site is being watched.
+        let enforcing = self.mode == Mode::Block;
+        if outcome.challenge && enforcing {
             self.challenge_forced
                 .store(true, std::sync::atomic::Ordering::Release);
         }
-        let verdict = outcome.enforced().cloned();
+        let verdict = if enforcing {
+            outcome.enforced().cloned()
+        } else {
+            None
+        };
         if verdict.is_none() {
             for event in &outcome.events {
                 self.audit.record(
                     &event.category,
                     &format!("{}:{}", event.playbook, event.stage),
                     &event.severity,
-                    if event.enforced {
+                    if event.enforced && enforcing {
                         "blocked"
                     } else {
                         "monitored"

@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { FilePlus2, Save, Trash2, TriangleAlert, Wand2 } from '@lucide/vue'
 
+const { t, translateError } = useConsoleLocale()
+
 type Change = { path: string; kind: 'added' | 'removed' | 'changed' }
 type PageChange = Change
 type Info = { path: string; size: number }
@@ -13,16 +15,10 @@ const props = defineProps<{ state: State | null; hosts: string[]; restrict?: boo
 const emit = defineEmits<{ update: [state: State] }>()
 
 type Kind = 'challenge' | 'maintenance'
-const kinds: { id: Kind; label: string }[] = [
-  { id: 'challenge', label: 'Doğrulama (challenge)' },
-  { id: 'maintenance', label: 'Bakım' },
-]
+const kinds: Kind[] = ['challenge', 'maintenance']
 const shared = ['index.html', 'theme.css', 'vars.json', 'src/styles.css', 'src/runtime.js', 'src/app.js']
 const filesOf = (kind: Kind) => [...shared, kind === 'challenge' ? 'src/pow.js' : 'src/api.js']
-const hints: Record<Kind, string> = {
-  challenge: '{{ waf.token }}, {{ waf.difficulty }}, {{ waf.mode }} ve {{ waf.target }} zorunlu. İsteğe bağlı: waf.ray, waf.risk, site.name, site.host, site.hosts, vars.',
-  maintenance: '{% if user %} ile oturum açmış kullanıcı: user.name, user.initial, user.avatar_url. Ayrıca logout_path, turnstile_site_key, site.name, site.host, vars.',
-}
+
 
 const host = ref('')
 const kind = ref<Kind>('maintenance')
@@ -33,7 +29,7 @@ const source = ref<PageFile['source'] | 'new'>('new')
 const list = ref<PageList | null>(null)
 const busy = ref(false)
 const error = ref('')
-const notice = ref('')
+const notice = ref<(() => string) | null>(null)
 
 const path = computed(() => `${host.value}/${kind.value}/${file.value}`)
 const hostValid = computed(() => host.value === '_default' || /^[a-z0-9_][a-z0-9._-]*$/.test(host.value))
@@ -52,15 +48,14 @@ async function call<T>(target: string, method = 'GET', body?: unknown): Promise<
   try {
     return await $fetch<T>(`/api/manage/${target}`, { method: method as 'GET', body: body as Record<string, unknown> })
   } catch (reason) {
-    const data = (reason as { data?: { error?: string; statusMessage?: string } }).data
-    throw new Error(data?.error ?? data?.statusMessage ?? (reason as Error).message)
+    throw new Error(readConsoleError(reason))
   }
 }
 
 async function run(action: () => Promise<void>) {
   busy.value = true
   error.value = ''
-  notice.value = ''
+  notice.value = null
   try {
     await action()
   } catch (reason) {
@@ -75,7 +70,7 @@ async function refreshList() {
 }
 
 async function open() {
-  notice.value = ''
+  notice.value = null
   if (!hostValid.value || !host.value) {
     content.value = loaded.value = ''
     source.value = 'new'
@@ -113,7 +108,7 @@ const save = () => run(async () => {
   await refreshList()
   loaded.value = content.value
   source.value = 'draft'
-  notice.value = 'Taslağa kaydedildi. Yayınlanana kadar canlıyı etkilemez.'
+  notice.value = () => t('pageSaved')
 })
 
 const remove = () => run(async () => {
@@ -122,53 +117,53 @@ const remove = () => run(async () => {
   await refreshList()
   content.value = loaded.value = ''
   source.value = 'new'
-  notice.value = 'Dosya taslaktan kaldırıldı. Yayınlayınca sayfa yerleşik sürüme döner.'
+  notice.value = () => t('pageRemoved')
 })
 
 const useBuiltin = () => run(async () => {
   const page = await call<PageFile>(`config/page?path=${encodeURIComponent(path.value)}&source=builtin`)
   content.value = page.content
-  notice.value = 'Yerleşik sürüm yüklendi. Düzenleyip kaydedin.'
+  notice.value = () => t('builtinLoaded')
 })
 
-const label = { added: 'yeni', removed: 'silinecek', changed: 'değişti' }
+const label = { added: 'new', removed: 'pendingRemoval', changed: 'changed' } as const
 </script>
 
 <template>
   <section class="pages">
     <div class="row-head">
-      <b>Sayfa şablonları</b>
-      <span class="sub">Liquid · taslağa kaydedilir, site ayarlarıyla birlikte yayınlanır</span>
+      <b>{{ t('pageTemplates') }}</b>
+      <span class="sub">{{ t('pageTemplateWorkflow') }}</span>
     </div>
 
     <p v-if="state && !state.pages.enabled" class="msg warn">
-      <TriangleAlert :size="15" /> Sayfaları düzenlemek için yapılandırmada <code>pages_dir</code> ayarlanmalı.
+      <TriangleAlert :size="15" /> {{ t('enablePages', { directory: 'pages_dir' }) }}
     </p>
 
     <template v-else>
-      <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ error }}</p>
-      <p v-if="notice" class="msg good">{{ notice }}</p>
+      <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ translateError(error) }}</p>
+      <p v-if="notice" class="msg good">{{ notice() }}</p>
 
       <div class="pick">
-        <label>Host adı
-          <select v-if="restrict" v-model="host"><option v-for="item in hosts" :key="item" :value="item">{{ item === '_default' ? '_default (tüm diğer hostlar)' : item }}</option></select>
+        <label>{{ t('hostName') }}
+          <select v-if="restrict" v-model="host"><option v-for="item in hosts" :key="item" :value="item">{{ item === '_default' ? t('defaultHost') : item }}</option></select>
           <template v-else>
-            <input v-model.trim="host" list="page-hosts" placeholder="shop.example.com veya _default" :class="{ invalid: host && !hostValid }" />
+            <input v-model.trim="host" list="page-hosts" :placeholder="t('hostPlaceholder')" :class="{ invalid: host && !hostValid }" />
             <datalist id="page-hosts"><option v-for="item in suggestions" :key="item" :value="item" /></datalist>
           </template>
         </label>
         <div class="seg" role="tablist">
-          <button v-for="item in kinds" :key="item.id" :class="{ active: kind === item.id }" @click="kind = item.id">{{ item.label }}</button>
+          <button v-for="item in kinds" :key="item" :class="{ active: kind === item }" @click="kind = item">{{ t(item) }}</button>
         </div>
       </div>
-      <p v-if="host && !hostValid" class="msg bad">Host adı küçük harf, rakam, “.”, “-” ve “_” içermeli.</p>
+      <p v-if="host && !hostValid" class="msg bad">{{ t('invalidHost') }}</p>
 
       <div v-if="host && hostValid" class="editor">
         <ul class="files">
           <li v-for="name in filesOf(kind)" :key="name">
             <button :class="{ active: file === name }" @click="file = name">
               <span class="dot" :class="{ on: exists(name) }"></span>{{ name }}
-              <em v-if="changeOf(name)" class="tag" :class="changeOf(name)">{{ label[changeOf(name)!] }}</em>
+              <em v-if="changeOf(name)" class="tag" :class="changeOf(name)">{{ t(label[changeOf(name)!]) }}</em>
             </button>
           </li>
         </ul>
@@ -176,22 +171,22 @@ const label = { added: 'yeni', removed: 'silinecek', changed: 'değişti' }
           <div class="row-head">
             <code>{{ path }}</code>
             <span class="sub">
-              <template v-if="source === 'new'">dosya yok · yerleşik sayfa kullanılıyor</template>
-              <template v-else-if="source === 'draft'">taslakta</template>
-              <template v-else>yayında</template>
+              <template v-if="source === 'new'">{{ t('noPageFile') }}</template>
+              <template v-else-if="source === 'draft'">{{ t('inDraft') }}</template>
+              <template v-else>{{ t('published') }}</template>
             </span>
           </div>
-          <textarea v-model="content" spellcheck="false" rows="18" :placeholder="source === 'new' ? 'Boş bırakılırsa bu dosya için yerleşik sürüm kullanılır.' : ''"></textarea>
-          <p class="sub">{{ hints[kind] }}</p>
+          <textarea v-model="content" spellcheck="false" rows="18" :placeholder="source === 'new' ? t('defaultTemplatePlaceholder') : ''"></textarea>
+          <p class="sub">{{ t(kind === 'challenge' ? 'challengeTemplateHint' : 'maintenanceTemplateHint') }}</p>
           <div class="bar">
-            <button class="secondary-button" :disabled="busy || !dirty || !content" @click="save"><Save :size="15" /> Taslağa kaydet</button>
-            <button class="secondary-button" :disabled="busy" title="Yerleşik şablonu düzenleme için yükle" @click="useBuiltin"><Wand2 :size="15" /> Yerleşikten başla</button>
-            <button class="danger-button" :disabled="busy || source === 'new'" @click="remove"><Trash2 :size="15" /> Dosyayı kaldır</button>
-            <span v-if="dirty" class="sub">Kaydedilmemiş değişiklik</span>
+            <button class="secondary-button" :disabled="busy || !dirty || !content" @click="save"><Save :size="15" /> {{ t('saveDraft') }}</button>
+            <button class="secondary-button" :disabled="busy" :title="t('loadBuiltinTitle')" @click="useBuiltin"><Wand2 :size="15" /> {{ t('loadBuiltin') }}</button>
+            <button class="danger-button" :disabled="busy || source === 'new'" @click="remove"><Trash2 :size="15" /> {{ t('removeFile') }}</button>
+            <span v-if="dirty" class="sub">{{ t('unsavedChanges') }}</span>
           </div>
         </div>
       </div>
-      <p v-else class="sub"><FilePlus2 :size="14" /> Düzenlemek için bir host adı seçin; her host kendi sayfalarını kullanır.</p>
+      <p v-else class="sub"><FilePlus2 :size="14" /> {{ t('chooseHost') }}</p>
     </template>
   </section>
 </template>

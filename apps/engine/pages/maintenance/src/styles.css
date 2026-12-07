@@ -51,8 +51,3 @@ h1 {
 p {
   color: var(--muted);
 }
-
-.secondary {
-  margin-top: 8px;
-  font-size: 0.875rem;
-}
