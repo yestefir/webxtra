@@ -376,7 +376,7 @@ Requires reputation (PostgreSQL); otherwise `503 Reputation is disabled`
 
 | Error message | Meaning |
 |---|---|
-| `ip gerekli` | Missing `ip`, invalid JSON or unknown field |
+| `ip is required` | Missing `ip`, invalid JSON or unknown field |
 | `A valid IP address is required` | Not a valid address |
 | `Duration must be between 0 and 8760 hours` | `hours` out of range |
 
@@ -447,7 +447,7 @@ Both fields are required. `null` removes the override.
 {"sites": {"web": {"configured": null, "enabled": false, "override": false}}}
 ```
 
-Invalid input: `400 site ve enabled (true, false veya null) gerekli`.
+Invalid input: `400 site and enabled (true, false, or null) are required`.
 
 ### `GET /v1/defense`
 
@@ -515,7 +515,7 @@ Unknown fields are rejected, so a misspelled `site` cannot switch every site.
 
 | Status | Message |
 |---|---|
-| `400` | `enabled ve pozitif version gerekli` (invalid body), `site is excluded from maintenance` |
+| `400` | `enabled and a positive version are required` (invalid body), `site is excluded from maintenance` |
 | `404` | `unknown maintenance site` |
 | `409` | `stale maintenance version`: older than the current version of that switch |
 

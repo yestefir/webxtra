@@ -131,17 +131,17 @@ pub(super) async fn add_ban(call: Call) -> Result<Response, Status> {
         };
         let input = match strict_json(&request.body, &["ip", "reason", "hours"], &[]) {
             Ok(v) => v,
-            Err(_) => return make_response(400, json!({"error":"ip gerekli"})),
+            Err(_) => return make_response(400, json!({"error":"ip is required"})),
         };
         if input.get("reason").is_some_and(|value| !value.is_string())
             || input
                 .get("hours")
                 .is_some_and(|value| value.as_i64().is_none())
         {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         }
         let Some(raw_ip) = input.get("ip").and_then(Value::as_str) else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let Ok(ip) = raw_ip.trim().parse::<std::net::IpAddr>() else {
             return make_response(400, json!({"error":"A valid IP address is required"}));
@@ -201,10 +201,10 @@ pub(super) async fn remove_ban(call: Call) -> Result<Response, Status> {
             .find(|(key, _)| key == "ip")
             .map(|(_, v)| v.into_owned())
         else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let Ok(ip) = raw_ip.trim().parse::<std::net::IpAddr>() else {
-            return make_response(400, json!({"error":"ip gerekli"}));
+            return make_response(400, json!({"error":"ip is required"}));
         };
         let ip = ip.to_string();
         if client

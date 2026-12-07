@@ -63,7 +63,7 @@ pub(super) async fn set_challenge_site(
     let invalid = || {
         api_error(
             StatusCode::BAD_REQUEST,
-            "site ve enabled (true, false veya null) gerekli",
+            "site and enabled (true, false, or null) are required",
         )
     };
     let Ok(body) = bounded_body(request, 4096, state.request_body_timeout).await else {
@@ -126,7 +126,7 @@ pub(super) async fn set_maintenance(State(state): State<AdminState>, request: Re
     let invalid = || {
         api_error(
             StatusCode::BAD_REQUEST,
-            "enabled ve pozitif version gerekli",
+            "enabled and a positive version are required",
         )
     };
     let Ok(body) = bounded_body(request, 64 * 1024, state.request_body_timeout).await else {
@@ -239,13 +239,13 @@ pub(super) async fn add_ban(State(state): State<AdminState>, request: Request) -
     };
     let body: Bytes = match bounded_body(request, 64 * 1024, state.request_body_timeout).await {
         Ok(body) => body,
-        Err(_) => return api_error(StatusCode::BAD_REQUEST, "ip gerekli"),
+        Err(_) => return api_error(StatusCode::BAD_REQUEST, "ip is required"),
     };
     let Ok(ban) = serde_json::from_slice::<BanRequest>(&body) else {
-        return api_error(StatusCode::BAD_REQUEST, "ip gerekli");
+        return api_error(StatusCode::BAD_REQUEST, "ip is required");
     };
     if ban.ip.is_empty() {
-        return api_error(StatusCode::BAD_REQUEST, "ip gerekli");
+        return api_error(StatusCode::BAD_REQUEST, "ip is required");
     }
     let Ok(ip) = ban.ip.trim().parse::<IpAddr>() else {
         return api_error(StatusCode::BAD_REQUEST, "A valid IP address is required");
@@ -281,7 +281,7 @@ pub(super) async fn remove_ban(
         .and_then(|value| value.trim().parse::<IpAddr>().ok())
         .map(|ip| ip.to_canonical());
     let Some(ip) = ip else {
-        return api_error(StatusCode::BAD_REQUEST, "ip gerekli");
+        return api_error(StatusCode::BAD_REQUEST, "ip is required");
     };
     if store.remove(ip).await {
         private_json(serde_json::json!({"status": "unbanned", "ip": ip}))
