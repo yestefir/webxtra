@@ -28,10 +28,19 @@ pub(super) fn push_decoded_request_input(
     }
 }
 
+pub(super) fn base64_targets(input: &str, align_partial_prefix: bool) -> Vec<(String, bool)> {
+    let mut targets = Vec::new();
+    visit_base64_targets(input, align_partial_prefix, |decoded, binary| {
+        targets.push((decoded.to_owned(), binary));
+        true
+    });
+    targets
+}
+
 pub(super) fn visit_base64_targets(
     input: &str,
     align_partial_prefix: bool,
-    mut visit: impl FnMut(&str, bool, &str) -> bool,
+    mut visit: impl FnMut(&str, bool) -> bool,
 ) {
     const MIN_TOKEN_BYTES: usize = 16;
     const TOKEN_WINDOW_BYTES: usize = 64 * 1024;
@@ -83,7 +92,7 @@ pub(super) fn visit_base64_targets(
             }
             if token.len() <= TOKEN_WINDOW_BYTES {
                 if let Some((decoded, binary)) = decode_base64(token) {
-                    if !visit(&decoded, binary, token) {
+                    if !visit(&decoded, binary) {
                         return;
                     }
                 }
@@ -92,9 +101,8 @@ pub(super) fn visit_base64_targets(
             let mut window_start = 0;
             while window_start < token.len() {
                 let end = (window_start + TOKEN_WINDOW_BYTES).min(token.len());
-                let window = &token[window_start..end];
-                if let Some((decoded, binary)) = decode_base64(window) {
-                    if !visit(&decoded, binary, window) {
+                if let Some((decoded, binary)) = decode_base64(&token[window_start..end]) {
+                    if !visit(&decoded, binary) {
                         return;
                     }
                 }

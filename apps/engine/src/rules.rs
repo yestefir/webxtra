@@ -78,18 +78,9 @@ pub struct Exclusion {
     methods: HashSet<String>,
     #[serde(default)]
     targets: Vec<Target>,
-    #[serde(default)]
-    binary_base64_libinjection: Option<BinaryBase64LibinjectionExclusion>,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BinaryBase64LibinjectionExclusion {
-    field: String,
-    #[serde(deserialize_with = "deserialize_regex")]
-    item_pattern: Regex,
-    #[serde(default)]
-    decimal_fields: HashSet<String>,
+    // Accept the alpha.9 selector during upgrades without treating it as a path-wide exclusion.
+    #[serde(default, rename = "binary_base64_libinjection")]
+    legacy_binary_base64_libinjection: Option<de::IgnoredAny>,
 }
 
 pub struct Scope<'a> {
