@@ -59,7 +59,8 @@ fn load(path: &Path) -> Result<playbook::Program, String> {
     if path.is_dir() {
         return playbook::load_dir(path, None).map_err(|error| error.to_string());
     }
-    let source = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let source =
+        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     playbook::compile(&source, None).map_err(|mut error| {
         error.file = Some(path.display().to_string());
         error.to_string()
@@ -83,9 +84,11 @@ fn replay(program: playbook::Program, args: Vec<String>) -> ExitCode {
             "--then" => {}
             "-H" => {
                 let header = words.next().unwrap_or_default();
-                if let (Some(step), Some((name, value))) = (steps.last_mut(), header.split_once(':'))
+                if let (Some(step), Some((name, value))) =
+                    (steps.last_mut(), header.split_once(':'))
                 {
-                    step.headers.push((name.trim().to_owned(), value.trim().to_owned()));
+                    step.headers
+                        .push((name.trim().to_owned(), value.trim().to_owned()));
                 }
             }
             "--body" => {
@@ -95,7 +98,12 @@ fn replay(program: playbook::Program, args: Vec<String>) -> ExitCode {
             }
             _ => {
                 let uri = words.next().unwrap_or_default();
-                steps.push(Step { method: word, uri, headers: Vec::new(), body: None });
+                steps.push(Step {
+                    method: word,
+                    uri,
+                    headers: Vec::new(),
+                    body: None,
+                });
             }
         }
     }
@@ -138,11 +146,19 @@ fn replay(program: playbook::Program, args: Vec<String>) -> ExitCode {
                 );
             }
             if let Some(verdict) = &outcome.deny {
-                let action = if verdict.enforced { "DENY" } else { "would deny (monitor)" };
+                let action = if verdict.enforced {
+                    "DENY"
+                } else {
+                    "would deny (monitor)"
+                };
                 println!("  => {action}: {}", verdict.reason());
                 denied |= verdict.enforced;
             }
         }
     }
-    if denied { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if denied {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
 }

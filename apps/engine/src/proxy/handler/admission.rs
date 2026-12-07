@@ -51,9 +51,7 @@ impl<'a> Exchange<'a> {
         let (upstream, target_uri) = self.route(request).await?;
         let public_crawler_read = self.first_maintenance_gate(request, &target_uri).await?;
         let (handshake, forwarded_proto, media, content_length) = self.check_framing(request)?;
-        let policy = self
-            .module_limits(request, content_length)
-            .await?;
+        let policy = self.module_limits(request, content_length).await?;
         let multipart_body_route = self.state.paths.is_multipart_body(target_uri.path());
         let (body_limit, upload, upload_deadline, read_deadline) = self
             .body_limits(
@@ -294,11 +292,7 @@ impl<'a> Exchange<'a> {
         let &Exchange { site, modules, .. } = self;
         let audit = &self.audit;
         let policy = if let Some(clients) = modules {
-            let input = match Clients::limit_input(
-                &site.site.name,
-                &request,
-                content_length,
-            ) {
+            let input = match Clients::limit_input(&site.site.name, &request, content_length) {
                 Ok(input) => input,
                 Err(_) => return Err(error(StatusCode::BAD_REQUEST, "invalid content length")),
             };

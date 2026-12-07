@@ -61,7 +61,11 @@ impl Exchange<'_> {
                     &event.category,
                     &format!("{}:{}", event.playbook, event.stage),
                     &event.severity,
-                    if event.enforced { "blocked" } else { "monitored" },
+                    if event.enforced {
+                        "blocked"
+                    } else {
+                        "monitored"
+                    },
                     &event.message,
                 );
             }

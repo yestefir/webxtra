@@ -15,7 +15,9 @@ impl Detection<'_> {
             ),
             Self::Ip => ("ip-blocklist", "ip_block", "medium"),
             Self::Reputation => ("reputation-ban", "reputation", "medium"),
-            Self::Playbook(verdict) => (verdict.playbook.as_str(), verdict.category.as_str(), "high"),
+            Self::Playbook(verdict) => {
+                (verdict.playbook.as_str(), verdict.category.as_str(), "high")
+            }
             Self::Shield(violation) => (violation.decision().0, "path_shield", "medium"),
             Self::MissingUserAgent => ("empty-user-agent", "bad_user_agent", "medium"),
             Self::UnsupportedMethod => ("unsupported-http-method", "protocol", "medium"),

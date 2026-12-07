@@ -221,9 +221,9 @@ pub fn lex(source: &str) -> Result<Vec<Token>, Error> {
                         .is_some_and(|next| next.is_alphanumeric() || *next == '_')
                 {
                     bump!();
-                    let millis = value.checked_mul(unit).ok_or_else(|| {
-                        Error::at(start_line, start_col, "duration is too long")
-                    })?;
+                    let millis = value
+                        .checked_mul(unit)
+                        .ok_or_else(|| Error::at(start_line, start_col, "duration is too long"))?;
                     tokens.push(at(Tok::Duration(millis)));
                 } else {
                     let value = i64::try_from(value).map_err(|_| {
