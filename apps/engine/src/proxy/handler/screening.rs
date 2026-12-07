@@ -28,6 +28,7 @@ impl Exchange<'_> {
 
     /// Feeds a window of the request body to the attack playbooks.
     pub(super) fn playbook_body(&self, window: &[u8]) -> Option<Detection<'static>> {
+        self.audit.note_body(window);
         let session = self.playbook.as_ref()?;
         let outcome = session
             .lock()
