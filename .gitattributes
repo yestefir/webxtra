@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Preserve the exact bytes covered by the release signature.
+/apps/engine/rules-bundle/bundle.json -text
+/apps/engine/rules-bundle/bundle.json.sig -text

@@ -86,7 +86,7 @@ impl RuleSet {
         inputs.extend(base64_inputs);
         inputs.extend(base64_url_inputs);
         let scan_xss = self.requests.iter().any(|rule| {
-            rule.category == "xss"
+            rule.request_detector() == RequestDetector::XssEntities
                 && inputs.iter().any(|(target, _, _)| {
                     rule.targets(*target) && scope.permits(rule, Some(*target))
                 })
@@ -96,7 +96,7 @@ impl RuleSet {
             .filter(|(_, _, binary)| !binary)
             .filter_map(|(target, value, _)| {
                 let enabled = self.requests.iter().any(|rule| {
-                    rule.category == "sql_injection"
+                    rule.request_detector() == RequestDetector::Libinjection
                         && rule.targets(*target)
                         && scope.permits(rule, Some(*target))
                 });
@@ -157,17 +157,17 @@ impl RuleSet {
                         )
                 });
                 matches_input
-                    || (rule.category == "sql_injection"
+                    || (rule.request_detector() == RequestDetector::Libinjection
                         && sqli_targets.iter().any(|target| {
                             rule.targets(*target) && scope.permits(rule, Some(*target))
                         }))
-                    || (rule.category == "xss"
+                    || (rule.request_detector() == RequestDetector::XssEntities
                         && xss_inputs.iter().any(|(target, value)| {
                             rule.targets(*target)
                                 && scope.permits(rule, Some(*target))
                                 && rule.matches_nonempty(value)
                         }))
-                    || (rule.category == "ssrf"
+                    || (rule.request_detector() == RequestDetector::SsrfUrls
                         && url_inputs.iter().any(|(target, value)| {
                             rule.targets(*target)
                                 && scope.permits(rule, Some(*target))
@@ -269,11 +269,15 @@ impl RuleSet {
         if body_rules.is_empty() {
             return self.stored_leak(&text, scope);
         }
-        let scan_xss = body_rules.iter().any(|(_, rule)| rule.category == "xss");
-        let scan_ssrf = body_rules.iter().any(|(_, rule)| rule.category == "ssrf");
+        let scan_xss = body_rules
+            .iter()
+            .any(|(_, rule)| rule.request_detector() == RequestDetector::XssEntities);
+        let scan_ssrf = body_rules
+            .iter()
+            .any(|(_, rule)| rule.request_detector() == RequestDetector::SsrfUrls);
         let scan_sqli = body_rules
             .iter()
-            .any(|(_, rule)| rule.category == "sql_injection");
+            .any(|(_, rule)| rule.request_detector() == RequestDetector::Libinjection);
         let xss_inputs = if scan_xss {
             xss_entity_targets(&decoded)
         } else {
@@ -294,10 +298,10 @@ impl RuleSet {
                 || crate::libinjection::is_sqli(decoded.as_bytes()).unwrap_or(false));
         let mut matched = body_rules.iter().find_map(|(index, rule)| {
             (rule.matches_nonempty(&decoded)
-                || (rule.category == "sql_injection" && sqli_match)
-                || (rule.category == "xss"
+                || (rule.request_detector() == RequestDetector::Libinjection && sqli_match)
+                || (rule.request_detector() == RequestDetector::XssEntities
                     && xss_inputs.iter().any(|input| rule.matches_nonempty(input)))
-                || (rule.category == "ssrf"
+                || (rule.request_detector() == RequestDetector::SsrfUrls
                     && url_inputs.iter().any(|url| rule.matches_nonempty(url))))
             .then_some(*index)
         });
@@ -325,10 +329,10 @@ impl RuleSet {
                         continue;
                     }
                     if matches_request_input(rule, candidate, binary)
-                        || (rule.category == "sql_injection" && sqli_match)
-                        || (rule.category == "xss"
+                        || (rule.request_detector() == RequestDetector::Libinjection && sqli_match)
+                        || (rule.request_detector() == RequestDetector::XssEntities
                             && xss_inputs.iter().any(|input| rule.matches_nonempty(input)))
-                        || (rule.category == "ssrf"
+                        || (rule.request_detector() == RequestDetector::SsrfUrls
                             && url_inputs.iter().any(|url| rule.matches_nonempty(url)))
                     {
                         matched = Some(*index);

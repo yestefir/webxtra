@@ -3,6 +3,7 @@ FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY . .
 RUN cargo build --locked --release --bin waf
+RUN target/release/waf --update-rules /rules --from rules-bundle
 
 FROM debian:bookworm-slim
 
@@ -16,7 +17,7 @@ RUN apt-get update \
 
 COPY --from=build /src/target/release/waf /usr/local/bin/waf
 COPY --from=build /src/third-party/libinjection/COPYING /usr/share/licenses/libinjection/COPYING
-COPY --from=build /src/rules /opt/waf/rules
+COPY --from=build /rules /opt/waf/rules
 COPY --from=build /src/pages /opt/waf/pages
 
 USER 10001:10001

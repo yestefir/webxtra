@@ -3,5 +3,6 @@
 .github
 target
 tests/
+rules/
 *.pem
 *.key

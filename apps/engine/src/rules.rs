@@ -116,12 +116,23 @@ pub struct Pattern {
     severity: Option<String>,
     #[serde(alias = "description", serialize_with = "serialize_empty_string")]
     description: Option<String>,
+    #[serde(alias = "detector", skip_serializing_if = "Option::is_none")]
+    detector: Option<RequestDetector>,
     #[serde(
         alias = "min_status",
         default,
         deserialize_with = "deserialize_default_on_null"
     )]
     min_status: i64,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum RequestDetector {
+    Regex,
+    Libinjection,
+    XssEntities,
+    SsrfUrls,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -143,9 +154,19 @@ pub struct Rule {
     targets_present: bool,
     min_status: u16,
     description: Option<String>,
+    detector: Option<RequestDetector>,
 }
 
 impl Rule {
+    fn request_detector(&self) -> RequestDetector {
+        self.detector.unwrap_or(match self.category.as_str() {
+            "sql_injection" => RequestDetector::Libinjection,
+            "xss" => RequestDetector::XssEntities,
+            "ssrf" => RequestDetector::SsrfUrls,
+            _ => RequestDetector::Regex,
+        })
+    }
+
     fn matches(&self, input: &str) -> bool {
         self.regex.is_match(input)
     }

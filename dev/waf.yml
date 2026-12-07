@@ -6,7 +6,7 @@ sites:
     hosts: ["localhost", "dummy.localhost"]
     upstream: "http://127.0.0.1:${DEV_DUMMY_PORT}"
 
-rules_dir: ../apps/engine/rules
+rules_dir: .state/rules
 mode: block
 
 # Drafts and published site settings made in the console.

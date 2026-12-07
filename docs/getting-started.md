@@ -24,7 +24,7 @@ The setup script reads these `.env` values:
 | `WAF_ACCESS_KEY` | generated | Management API access key |
 | `WAF_SECRET_KEY` | generated | Management API secret key |
 | `NUXT_SESSION_PASSWORD` | generated | Encrypts the console session cookie |
-| `WEBXTRA_VERSION` | `0.1.0-alpha.10` | Image tag |
+| `WEBXTRA_VERSION` | `0.1.0-alpha.11` | Image tag |
 
 Keep `.env` private. Git ignores it.
 
@@ -68,6 +68,7 @@ Requirements: a current stable Rust toolchain.
 git submodule update --init
 cd apps/engine
 cp waf.yml.example waf.yml
+cargo run --locked -- --update-rules rules --from rules-bundle
 cargo run --locked -- --check waf.yml      # validate settings and rules
 cargo run --locked --release -- waf.yml    # start the WAF
 ```
