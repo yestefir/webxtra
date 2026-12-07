@@ -513,6 +513,24 @@ pub struct Registry {
     sites: Mutex<HashMap<String, SiteState>>,
 }
 
+/// One site's learned state, as the admin API shows it.
+#[derive(Debug, serde::Serialize)]
+pub struct SiteReport {
+    pub site: String,
+    pub frameworks: Vec<FrameworkReport>,
+}
+
+/// `status` is `detected`, `absent` or `unknown` (not enough seen yet).
+#[derive(Debug, serde::Serialize)]
+pub struct FrameworkReport {
+    pub name: String,
+    pub status: &'static str,
+    pub signals: usize,
+    pub threshold: usize,
+    pub version: Option<String>,
+    pub clean_pages: u32,
+}
+
 /// A framework's name, and the facts one request or response gave about it.
 struct Finding {
     framework: String,
@@ -530,6 +548,56 @@ impl Registry {
 
     pub fn replace(&self, catalog: Catalog) {
         self.catalog.store(Arc::new(catalog));
+    }
+
+    /// What each site has shown so far, for the admin API. Sites and
+    /// frameworks are sorted so the answer is stable.
+    pub fn snapshot(&self) -> Vec<SiteReport> {
+        let catalog = self.catalog.load();
+        let sites = self.lock();
+        let mut report: Vec<SiteReport> = sites
+            .iter()
+            .map(|(site, state)| {
+                let mut frameworks: Vec<FrameworkReport> = state
+                    .iter()
+                    .map(|(name, learned)| {
+                        let threshold = catalog.framework(name).map_or(1, |f| f.threshold);
+                        let status = if learned.absent {
+                            "absent"
+                        } else if learned.hits.len() >= threshold {
+                            "detected"
+                        } else {
+                            "unknown"
+                        };
+                        FrameworkReport {
+                            name: name.clone(),
+                            status,
+                            signals: learned.hits.len(),
+                            threshold,
+                            version: learned.version.as_ref().map(ToString::to_string),
+                            clean_pages: learned.clean_pages,
+                        }
+                    })
+                    .collect();
+                frameworks.sort_by(|a, b| a.name.cmp(&b.name));
+                SiteReport {
+                    site: site.clone(),
+                    frameworks,
+                }
+            })
+            .collect();
+        report.sort_by(|a, b| a.site.cmp(&b.site));
+        report
+    }
+
+    /// Names of the frameworks the catalog knows.
+    pub fn framework_names(&self) -> Vec<String> {
+        self.catalog
+            .load()
+            .names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<String, SiteState>> {

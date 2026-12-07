@@ -120,6 +120,39 @@ paths:
               schema: { $ref: "#/components/schemas/Stats" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/frameworks:
+    get:
+      tags: [runtime]
+      summary: Framework each site was found to run
+      operationId: getFrameworks
+      responses:
+        "200":
+          description: Learned frameworks per site; `enabled` is false without `frameworks_dir`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean }
+                  frameworks: { type: array, items: { type: string } }
+                  sites:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        site: { type: string }
+                        frameworks:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name: { type: string }
+                              status: { type: string, enum: [detected, absent, unknown] }
+                              signals: { type: integer }
+                              threshold: { type: integer }
+                              version: { type: string, nullable: true }
+                              clean_pages: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/runtime/status:
     get:
       tags: [runtime]

@@ -248,6 +248,7 @@ pub async fn build(
                 managed: manager,
                 replay_nonces: shared.replay_nonces.clone(),
                 site_tls: shared.site_tls.clone(),
+                frameworks: frameworks.clone(),
             },
         )
     });

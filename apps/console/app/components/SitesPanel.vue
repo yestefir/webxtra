@@ -18,6 +18,7 @@ type State = {
 }
 type Revision = { revision: number; updated_at: number; note: string; sites: number; pages: number }
 type Live = { challenge: Record<string, { enabled: boolean }>; maintenance: Record<string, { active: boolean }> }
+type Detected = { name: string; status: 'detected' | 'absent' | 'unknown'; version: string | null }
 
 const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 const state = ref<State | null>(null)
@@ -32,6 +33,8 @@ const history = ref<Revision[]>([])
 const showHistory = ref(false)
 const showDiff = ref(false)
 const live = ref<Live>({ challenge: {}, maintenance: {} })
+// What the engine has learned about each site's framework; empty when frameworks_dir is not set.
+const detected = ref<Record<string, Detected[]>>({})
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   try {
@@ -56,10 +59,14 @@ function adoptPages(next: State) {
 }
 
 async function loadLive() {
-  const [challenge, maintenance] = await Promise.allSettled([
+  const [challenge, maintenance, frameworks] = await Promise.allSettled([
     call<{ sites: Live['challenge'] }>('challenge/sites'),
     call<{ sites?: Live['maintenance'] }>('maintenance'),
+    call<{ enabled: boolean; sites?: { site: string; frameworks: Detected[] }[] }>('frameworks'),
   ])
+  detected.value = frameworks.status === 'fulfilled'
+    ? Object.fromEntries((frameworks.value.sites ?? []).map((item) => [item.site, item.frameworks.filter((f) => f.status === 'detected')]))
+    : {}
   live.value = {
     challenge: challenge.status === 'fulfilled' ? (challenge.value.sites ?? {}) : {},
     maintenance: maintenance.status === 'fulfilled' ? (maintenance.value.sites ?? {}) : {},
@@ -213,7 +220,7 @@ const restore = (revision: number) => run(async () => {
     />
 
     <table v-else-if="sites.length" class="list">
-      <thead><tr><th>Site</th><th>Host adları</th><th>Upstream</th><th>Mod</th><th>Durum</th><th></th></tr></thead>
+      <thead><tr><th>Site</th><th>Host adları</th><th>Upstream</th><th>Framework</th><th>Mod</th><th>Durum</th><th></th></tr></thead>
       <tbody>
         <tr v-for="(site, index) in sites" :key="index" @click="selected = index">
           <td>
@@ -222,6 +229,10 @@ const restore = (revision: number) => run(async () => {
           </td>
           <td class="mono">{{ site.hosts?.length ? site.hosts.join(', ') : 'tüm diğer hostlar' }}</td>
           <td class="mono">{{ site.upstream }}</td>
+          <td>
+            <span v-for="item in detected[site.name] ?? []" :key="item.name" class="badge">{{ item.name }}{{ item.version ? ` ${item.version}` : '' }}</span>
+            <span v-if="!detected[site.name]?.length" class="sub">—</span>
+          </td>
           <td>{{ modeLabel(site.mode) }}</td>
           <td class="badges">
             <span v-if="live.maintenance[site.name]?.active" class="badge warn">Bakımda</span>

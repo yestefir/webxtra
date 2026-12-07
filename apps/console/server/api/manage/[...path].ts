@@ -15,6 +15,7 @@ const routes: Record<string, Partial<Record<WafMethod, string>>> = {
   'config/rollback': { POST: '/internal/config/rollback' },
   'challenge/sites': { GET: '/v1/challenge/sites', PUT: '/internal/challenge/sites' },
   'maintenance': { GET: '/v1/maintenance', PUT: '/internal/maintenance' },
+  'frameworks': { GET: '/v1/frameworks' },
 }
 
 export default defineEventHandler(async (event) => {

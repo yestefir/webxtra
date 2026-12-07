@@ -202,3 +202,28 @@ fn broken_info_is_reported() {
     fs::write(root.join("demo/info/info.yml"), "name: other").unwrap();
     assert!(Catalog::load(&root).unwrap_err().contains("folder"));
 }
+
+#[test]
+fn the_snapshot_reports_status_and_version_per_site() {
+    let root = tree("snapshot");
+    let (registry, _runtime) = runtime(&root);
+    assert!(registry.snapshot().is_empty());
+    registry.observe_response("shop", &powered_by("Demo 2.5.0"), true);
+    for _ in 0..CLEAN_PAGES_BEFORE_ABSENT {
+        registry.observe_response("blog", &HeaderMap::new(), true);
+    }
+    registry.observe_response("new", &HeaderMap::new(), true);
+    let report = registry.snapshot();
+    let sites: Vec<&str> = report.iter().map(|s| s.site.as_str()).collect();
+    assert_eq!(sites, ["blog", "new", "shop"], "sorted by site");
+    let status = |site: usize| {
+        (
+            report[site].frameworks[0].status,
+            &report[site].frameworks[0].version,
+        )
+    };
+    assert_eq!(status(0), ("absent", &None));
+    assert_eq!(status(1), ("unknown", &None));
+    assert_eq!(status(2), ("detected", &Some("2.5.0".to_owned())));
+    assert_eq!(registry.framework_names(), ["demo"]);
+}
