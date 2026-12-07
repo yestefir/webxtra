@@ -89,6 +89,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=edge
 
       - name: Join the architectures under one tag
         working-directory: ${{ runner.temp }}/digests
