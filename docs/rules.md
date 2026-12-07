@@ -73,10 +73,29 @@ exclusions:
 | `categories` | Categories to skip |
 | `methods` | Limit to these HTTP methods |
 | `targets` | Limit to `path`, `query`, `headers`, `body` |
+| `binary_base64_libinjection` | Suppress only the libinjection heuristic on binary Base64 interpretations of a configured JSON string array |
 
-An exclusion with neither `rules` nor `categories` skips **every** rule for the
-path. Exclusions narrowed by method or target do not apply to response leak
-rules.
+An exclusion without `rules`, `categories`, or `binary_base64_libinjection`
+skips **every** rule for the path. Exclusions narrowed by method or target do
+not apply to response leak rules.
+
+Use `binary_base64_libinjection` for arrays of opaque identifiers that can
+coincidentally decode to binary data. The request must contain a complete
+`application/json` object with precisely the array `field` and the listed
+`decimal_fields`. The array values must match `item_pattern`. Each decimal
+field accepts an unsigned integer or a string of ASCII digits. Explicit
+signatures and all other inspection inputs continue to be evaluated.
+
+```yaml
+exclusions:
+  - path: '^/wp-json/initmanga/v1/paragraph-comment-counts$'
+    methods: [POST]
+    targets: [body]
+    binary_base64_libinjection:
+      field: ids
+      item_pattern: '^p-[a-z0-9-]*$'
+      decimal_fields: [post_id]
+```
 
 For headers and bodies, the default null-byte rule treats Base64-decoded null
 bytes as traversal indicators only in textual data. The rule continues to

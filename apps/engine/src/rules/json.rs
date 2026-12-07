@@ -143,6 +143,37 @@ pub(super) fn json_text_documents(body: &[u8]) -> Result<String, serde_json::Err
     Ok(text)
 }
 
+pub(super) fn unique_json_object(
+    body: &[u8],
+) -> Result<HashMap<String, serde_json::Value>, serde_json::Error> {
+    use serde::Deserializer as _;
+
+    struct ObjectVisitor;
+
+    impl<'de> de::Visitor<'de> for ObjectVisitor {
+        type Value = HashMap<String, serde_json::Value>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a JSON object with unique fields")
+        }
+
+        fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut fields = HashMap::new();
+            while let Some((name, value)) = map.next_entry()? {
+                if fields.insert(name, value).is_some() {
+                    return Err(de::Error::custom("duplicate JSON field"));
+                }
+            }
+            Ok(fields)
+        }
+    }
+
+    let mut deserializer = serde_json::Deserializer::from_slice(body);
+    let fields = deserializer.deserialize_map(ObjectVisitor)?;
+    deserializer.end()?;
+    Ok(fields)
+}
+
 pub(super) fn json_events(raw: &str) -> Result<Vec<JsonEvent>, serde_json::Error> {
     let value = raw.trim_start();
     match value.as_bytes().first() {
