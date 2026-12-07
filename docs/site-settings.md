@@ -56,11 +56,11 @@ settings, the previous page files come back. The page files are written below
 `pages_dir`; files there that are not page files are never touched. See
 [pages in the draft](api/management-api.md#pages-in-the-draft).
 
-In the console, the **Siteler** view has a *Sayfa şablonları* section: choose a host
-name (or `_default`), the challenge or maintenance page and a file, edit the text
-and save it to the draft. *Yerleşikten başla* loads the page the WAF ships so you
-can change it instead of starting from nothing. Removing a file in the draft
-brings the built-in file back after publishing.
+In the console, open **Sites**, select a site, then open **Pages**. In **Page
+templates**, select a hostname (or `_default`), a page type, and a file. Edit
+the file and select **Save to draft**. **Start from built-in** loads the page
+that ships with the WAF. When you publish a draft that removes a custom file,
+the WAF serves the built-in file again.
 
 Applying settings keeps the maintenance switches and the challenge replay
 protection of the running proxy, so a publish never ends a maintenance window.

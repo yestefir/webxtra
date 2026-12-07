@@ -4,7 +4,8 @@
 
 Requirements: Docker with Docker Compose, and an HTTP application to protect.
 
-1. Clone the repository.
+1. Run `git clone --recurse-submodules https://github.com/yestefir/webxtra.git`.
+   In an existing checkout, run `git submodule update --init` from the repository root.
 2. Run `.\scripts\up.ps1` (Windows) or `./scripts/up.sh` (Linux and macOS).
    The script creates `.env` from `.env.example`, generates missing keys, builds
    the images and starts the services.
@@ -64,6 +65,7 @@ HTTPS or on `localhost` addresses.
 Requirements: a current stable Rust toolchain.
 
 ```sh
+git submodule update --init
 cd apps/engine
 cp waf.yml.example waf.yml
 cargo run --locked -- --check waf.yml      # validate settings and rules

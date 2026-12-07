@@ -9,11 +9,9 @@ export default defineNuxtConfig({
   app: {
     head: {
       title: 'Webxtra WAF Console',
-      htmlAttrs: { lang: 'tr' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'theme-color', content: '#f4f6f8' },
-        { name: 'description', content: 'WAF yönetim konsolu' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/brand/webxtra-mark.svg' }],
     },

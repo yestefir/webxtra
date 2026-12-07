@@ -16,7 +16,7 @@
 
 playbook react2shell {
   title       "React2Shell: RSC Flight protocol remote code execution"
-  description "React Server Components Flight protokolune sahte chunk gonderilerek sunucuda uzaktan kod calistirma denemesi."
+  description "Detects malformed React Server Components Flight requests associated with remote code execution."
   cve         "CVE-2025-55182"
   category    rsc_rce
   severity    critical

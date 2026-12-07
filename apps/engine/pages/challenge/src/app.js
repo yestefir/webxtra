@@ -90,11 +90,11 @@
   var store = RT.createStore({
     status: MODE === "interactive" ? "waiting" : "solving",
     progress: MODE === "interactive" ? 0 : 1,
-    message: MODE === "interactive" ? "Kısa insan doğrulamasını başlatın." : "Doğrulama gerçekleştiriliyor…",
+    message: MODE === "interactive" ? "Start the quick human verification." : "Verifying…",
     showSpinner: MODE !== "interactive",
     showRetry: false,
     retryDisabled: false,
-    retryText: "Tekrar Dene"
+    retryText: "Try again"
   }, function (s) {
     RT.setProgress(s.progress);
     RT.setSpinner(s.showSpinner);
@@ -110,8 +110,8 @@
     var box = RT.el("human-check-box");
     if (box) box.className = "check-box checked";
     var label = RT.el("human-check-label");
-    if (label) label.textContent = "Doğrulandı";
-    store.set({ status: "success", progress: 100, showSpinner: false, showRetry: false, message: "Doğrulandı! Yönlendiriliyorsunuz…" });
+    if (label) label.textContent = "Verified";
+    store.set({ status: "success", progress: 100, showSpinner: false, showRetry: false, message: "Verified. Redirecting…" });
   }
 
   async function leave() {
@@ -134,9 +134,9 @@
     var box = RT.el("human-check-box");
     if (box) box.className = "check-box";
     var label = RT.el("human-check-label");
-    if (label) label.textContent = "Ben bir insanım";
+    if (label) label.textContent = "I am human";
     if (humanButton && !(waitSeconds > 0)) humanButton.disabled = false;
-    store.set({ status: "failed", showSpinner: false, showRetry: true, retryDisabled: waitSeconds > 0, retryText: waitSeconds > 0 ? "Bekleyin (" + waitSeconds + "s)" : "Tekrar Dene", message: msg || "Doğrulama başarısız." });
+    store.set({ status: "failed", showSpinner: false, showRetry: true, retryDisabled: waitSeconds > 0, retryText: waitSeconds > 0 ? "Wait (" + waitSeconds + "s)" : "Try again", message: msg || "Verification failed." });
     if (waitSeconds > 0) {
       var remaining = waitSeconds;
       var interval = setInterval(function () {
@@ -144,9 +144,9 @@
         if (remaining <= 0) {
           clearInterval(interval);
           if (humanButton) humanButton.disabled = false;
-          store.set({ retryDisabled: false, retryText: "Tekrar Dene" });
+          store.set({ retryDisabled: false, retryText: "Try again" });
         } else {
-          store.set({ retryText: "Bekleyin (" + remaining + "s)" });
+          store.set({ retryText: "Wait (" + remaining + "s)" });
         }
       }, 1000);
     }
@@ -212,7 +212,7 @@
 
   async function run() {
     if (!PoW || typeof PoW.solve !== "function") {
-      fail("Tarayıcınız bu doğrulamayı desteklemiyor.", 0);
+      fail("Your browser does not support this verification.", 0);
       return;
     }
     try {
@@ -234,10 +234,10 @@
         try { errData = await res.json(); } catch (_) {}
         var reason = (errData && errData.error) ? errData.error : ("HTTP " + res.status);
         var wait = res.status === 429 ? Math.min(300, Math.max(1, Number(res.headers.get("Retry-After")) || 5)) : 0;
-        fail(reason === "interaction verification failed" ? "Etkileşim doğrulanamadı. Tekrar deneyin." : "Doğrulama tamamlanamadı. Tekrar deneyin.", wait);
+        fail(reason === "interaction verification failed" ? "We could not verify your interaction. Try again." : "Verification could not be completed. Try again.", wait);
       }
     } catch (_) {
-      fail("Doğrulama tamamlanamadı. Tekrar deneyin.", 0);
+      fail("Verification could not be completed. Try again.", 0);
     }
   }
 
@@ -260,8 +260,8 @@
     var box = RT.el("human-check-box");
     if (box) box.className = "check-box loading";
     var label = RT.el("human-check-label");
-    if (label) label.textContent = "Doğrulanıyor…";
-    store.set({ status: "solving", progress: 1, showSpinner: false, message: "Etkileşim doğrulaması tamamlanıyor…" });
+    if (label) label.textContent = "Verifying…";
+    store.set({ status: "solving", progress: 1, showSpinner: false, message: "Completing interaction verification…" });
     run();
   }
 

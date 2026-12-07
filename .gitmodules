@@ -1,0 +1,3 @@
+[submodule "apps/engine/third-party/libinjection"]
+	path = apps/engine/third-party/libinjection
+	url = https://github.com/libinjection/libinjection.git

@@ -38,6 +38,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -57,6 +59,8 @@ jobs:
         working-directory: apps/engine
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - name: Build runtime image
         run: docker build --tag waf:ci .
       - name: Validate Compose configuration

@@ -339,11 +339,11 @@ impl Store {
 
 fn automatic_reason(count: i64, rules: i64, categories: &[String]) -> String {
     let categories = if categories.is_empty() {
-        "saldırı".to_owned()
+        "attack".to_owned()
     } else {
         categories[..categories.len().min(4)].join(", ")
     };
-    format!("otomatik: {count} engel, {rules} farklı rule ({categories})")
+    format!("automatic: {count} blocks, {rules} distinct rules ({categories})")
 }
 
 async fn bounded<T>(query: impl Future<Output = Result<T, sqlx::Error>>) -> Result<T, sqlx::Error> {

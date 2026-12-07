@@ -25,8 +25,9 @@ abuse, and can require a browser challenge before traffic reaches your servers.
 
 ## Quick start
 
-You need Docker with Docker Compose. Clone the repository and run the setup
-script. To protect your own application, set `WAF_UPSTREAM_URL` in the
+You need Docker with Docker Compose. Clone the repository with
+`git clone --recurse-submodules https://github.com/yestefir/webxtra.git` and run
+the setup script. To protect your own application, set `WAF_UPSTREAM_URL` in the
 environment before the first run, or edit it in `.env` and run the script again.
 
 ```powershell
@@ -87,10 +88,5 @@ GitHub Actions workflows live in `.github/`.
 
 ## License
 
-Webxtra WAF is free for non-commercial use such as personal, educational,
-research and evaluation purposes. Internal production use by an organization,
-serving customers, inclusion in a product and other revenue-generating use
-require prior written permission. See [LICENSE](LICENSE); third-party
-components in this repository keep their own licenses. Contact the repository
-owner on GitHub for a commercial license. Because of this restriction the
-project is not open source under the OSI definition.
+Webxtra WAF is licensed under the [MIT License](LICENSE). Third-party
+components retain their respective licenses.

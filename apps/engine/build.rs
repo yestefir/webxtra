@@ -1,14 +1,17 @@
+use std::path::Path;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("cargo:rerun-if-changed=vendor/libinjection/src/libinjection.h");
-    println!("cargo:rerun-if-changed=vendor/libinjection/src/libinjection_error.h");
-    println!("cargo:rerun-if-changed=vendor/libinjection/src/libinjection_sqli.h");
-    println!("cargo:rerun-if-changed=vendor/libinjection/src/libinjection_sqli.c");
-    println!("cargo:rerun-if-changed=vendor/libinjection/src/libinjection_sqli_data.h");
-    println!("cargo:rerun-if-changed=vendor/libinjection/shim.c");
+    let libinjection = Path::new("third-party/libinjection/src");
+    let sqli = libinjection.join("libinjection_sqli.c");
+    if !sqli.is_file() {
+        return Err("libinjection source is missing. Run git submodule update --init from the repository root.".into());
+    }
+    println!("cargo:rerun-if-changed={}", libinjection.display());
+    println!("cargo:rerun-if-changed=src/libinjection_shim.c");
     cc::Build::new()
-        .file("vendor/libinjection/src/libinjection_sqli.c")
-        .file("vendor/libinjection/shim.c")
-        .include("vendor/libinjection/src")
+        .file(sqli)
+        .file("src/libinjection_shim.c")
+        .include(libinjection)
         .warnings(false)
         .compile("waf_libinjection_sqli");
     println!("cargo:rerun-if-changed=proto/runtime.proto");

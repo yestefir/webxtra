@@ -4,8 +4,17 @@
   <img src="public/brand/webxtra.svg" alt="Webxtra WAF" width="360">
 </p>
 
-Server-rendered management UI built with Vue 3 and Nuxt. The interface is
-currently in Turkish.
+Server-rendered management UI built with Vue 3 and Nuxt.
+
+## Console language
+
+The language selector on the sign-in page and dashboard switches between
+English and Turkish. English is the default. The console remembers the
+selection in the browser and uses it for navigation, forms, and date and number
+formats. Management API diagnostics are in English.
+
+Console translations live in [`app/locales`](app/locales). Add the same English
+message key to `en.json` and `tr.json` when introducing interface text.
 
 ## Run with the WAF
 
@@ -18,11 +27,25 @@ through the WAF listener on `CONSOLE_HOST`. To stop it, set
 
 ## Develop
 
+Copy `.env.example` to `.env` in `apps/console`. Generate a session password
+with the following command and put its output in `NUXT_SESSION_PASSWORD` in
+`.env`. Set `NUXT_WAF_API_URL` if your management API uses a different address.
+
 ```sh
-npm install
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+```sh
+npm ci
 npm run dev        # http://127.0.0.1:5173
+```
+
+To preview the production build at the same address, stop the development
+server first. The preview reads its host and port from `.env`.
+
+```sh
 npm run build
-npm run preview
+node --env-file=.env .output/server/index.mjs
 ```
 
 | Variable | Default | Description |
@@ -41,6 +64,6 @@ npm run preview
   reachable on the private container network only; non-loopback management
   listeners require TLS.
 
-The settings page is read-only until versioned settings endpoints exist.
+Use [Sites](../../docs/site-settings.md) to manage site drafts and publish changes. Global WAF settings live in the configuration file.
 
 Webxtra uses a geometric W and X mark in the console and favicon.

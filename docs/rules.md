@@ -30,7 +30,7 @@ patterns:
 | `name` | Unique rule name, reported in events |
 | `category` | Category used for toggles and exclusions |
 | `severity` | Free text such as `low`, `medium`, `high` or `critical` |
-| `description` | Optional note (the default rules describe themselves in Turkish) |
+| `description` | Optional description of what the rule detects |
 | `targets` | Request rules: `path`, `query`, `headers`, `body`. Response rules: `body`, `headers`. Omitted means all |
 | `pattern` | Regular expression with Go (RE2) syntax: no lookaround or backreferences |
 | `min_status` | Response rules only: apply when the status is at least this value |
