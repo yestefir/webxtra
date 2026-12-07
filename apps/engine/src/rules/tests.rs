@@ -54,17 +54,62 @@ fn default_rules_accept_opaque_signatures_in_login_requests() {
 }
 
 #[test]
-fn initmanga_paragraph_slug_does_not_trigger_binary_base64_sqli_heuristic() {
-    const PATH: &str = "/wp-json/initmanga/v1/paragraph-comment-counts";
+fn binary_base64_identifiers_do_not_trigger_the_sqli_heuristic() {
     const SLUG: &str = "p-elindeki-ipi-aniden-brakt-kil-okuz";
     const JSON: &str = "application/json";
     let rules = default_rule_set();
     let categories = HashMap::new();
     let headers = HeaderMap::new();
-    let uri: Uri = PATH.parse().unwrap();
-    let exclusions: Vec<Exclusion> = serde_yaml::from_str(
+    let body = format!(r#"{{"post_id":42,"ids":["{SLUG}"]}}"#);
+
+    for path in [
+        "/wp-json/initmanga/v1/paragraph-comment-counts",
+        "/api/other",
+    ] {
+        let uri: Uri = format!("{path}?{SLUG}").parse().unwrap();
+        let scope = Scope::new(&categories, &[], &Method::POST, uri.path());
+        assert!(rules.request_head(&uri, &headers, &scope).is_none());
+        assert!(
+            rules
+                .request_sample(&uri, &headers, body.as_bytes(), JSON, &scope)
+                .is_none()
+        );
+        assert!(rules.request_body(body.as_bytes(), JSON, &scope).is_none());
+        assert!(
+            rules
+                .request_body_window(body.as_bytes(), JSON, &scope)
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn base64_sqli_still_evaluates_text_and_explicit_binary_signatures() {
+    let mut rules = default_rule_set();
+    let explicit_rule = r#"
+version: 1
+kind: request
+patterns:
+  - name: test-sqli-signature
+    category: sql_injection
+    severity: high
+    targets: [body]
+    pattern: health_check_canary
+"#;
+    rules
+        .extend(
+            &[(
+                PathBuf::from("test-sqli.yaml"),
+                explicit_rule.as_bytes().to_vec(),
+            )],
+            &mut HashMap::new(),
+            false,
+        )
+        .unwrap();
+    let uri: Uri = "/api/other".parse().unwrap();
+    let legacy: Vec<Exclusion> = serde_yaml::from_str(
         r#"
-- path: '^/wp-json/initmanga/v1/paragraph-comment-counts$'
+- path: '^/api/other$'
   methods: [POST]
   targets: [body]
   binary_base64_libinjection:
@@ -74,63 +119,25 @@ fn initmanga_paragraph_slug_does_not_trigger_binary_base64_sqli_heuristic() {
 "#,
     )
     .unwrap();
-    let scope = Scope::new(&categories, &exclusions, &Method::POST, PATH);
-    let body = format!(r#"{{"post_id":42,"ids":["{SLUG}"]}}"#);
-
-    let scan = |uri: &Uri, scope: &Scope<'_>, body: &str, media: &str| {
-        let full = rules.request_sample(uri, &headers, body.as_bytes(), media, scope);
-        let buffered = rules.request_body(body.as_bytes(), media, scope);
+    let categories = HashMap::new();
+    let scope = Scope::new(&categories, &legacy, &Method::POST, uri.path());
+    let headers = HeaderMap::new();
+    for (decoded, expected) in [
         (
-            full.map(|rule| rule.category.as_str()),
-            buffered.map(|rule| rule.category.as_str()),
-        )
-    };
-    let sqli = (Some("sql_injection"), Some("sql_injection"));
-    assert_eq!(scan(&uri, &scope, &body, JSON), (None, None));
-    let default_scope = Scope::new(&categories, &[], &Method::POST, PATH);
-    assert_eq!(scan(&uri, &default_scope, &body, JSON), sqli);
-
-    let query_uri: Uri = format!("{PATH}?{SLUG}").parse().unwrap();
-    assert_eq!(
-        scan(&query_uri, &scope, &body, JSON),
-        (Some("sql_injection"), None)
-    );
-
-    let other: Uri = "/wp-json/other/paragraph-comment-counts".parse().unwrap();
-    let other_scope = Scope::new(&categories, &exclusions, &Method::POST, other.path());
-    let get_scope = Scope::new(&categories, &exclusions, &Method::GET, PATH);
-    assert_eq!(scan(&other, &other_scope, &body, JSON), sqli);
-    assert_eq!(scan(&uri, &get_scope, &body, JSON), sqli);
-    assert_eq!(scan(&uri, &scope, &body, "text/plain"), sqli);
-    assert_eq!(
-        scan(&uri, &scope, &format!(r#"[42,["{SLUG}"]]"#), JSON),
-        sqli
-    );
-    assert_eq!(
-        scan(
-            &uri,
-            &scope,
-            &format!(r#"{{"post_id":42,"ids":["{SLUG}"],"note":"hello"}}"#),
-            JSON
+            b"SELECT 1 FROM health_checks".as_slice(),
+            "sqli-union-select",
         ),
-        sqli
-    );
-    assert_eq!(
-        scan(
-            &uri,
-            &scope,
-            &format!(r#"{{"post_id":42,"ids":["{SLUG}"],"ids":["p-other"]}}"#),
-            JSON
-        ),
-        sqli
-    );
-    assert_eq!(
-        rules
-            .request_body_window(body.as_bytes(), JSON, &scope)
-            .unwrap()
-            .category,
-        "sql_injection"
-    );
+        (b"\xffhealth_check_canary".as_slice(), "test-sqli-signature"),
+    ] {
+        let body = serde_json::json!({"sample": STANDARD.encode(decoded)}).to_string();
+        for matched in [
+            rules.request_sample(&uri, &headers, body.as_bytes(), "application/json", &scope),
+            rules.request_body(body.as_bytes(), "application/json", &scope),
+            rules.request_body_window(body.as_bytes(), "application/json", &scope),
+        ] {
+            assert_eq!(matched.unwrap().name, expected);
+        }
+    }
 }
 
 #[test]

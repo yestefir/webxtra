@@ -25,7 +25,6 @@ impl RuleSet {
         media: &str,
         scope: &Scope<'_>,
     ) -> Option<&Rule> {
-        let excluded_tokens = excluded_binary_base64_sqli_tokens(body, media, scope);
         let body = (!body.is_empty()).then(|| inspectable_text(body, media));
         if self.requests.is_empty() {
             return body
@@ -65,49 +64,50 @@ impl RuleSet {
         if let Some(body) = &body {
             push_decoded_request_input(&mut inputs, Target::Body, body);
         }
-        let mut base64_inputs = Vec::new();
-        for (target, value) in &inputs {
-            visit_base64_targets(value, false, |decoded, binary, source| {
-                let excluded =
-                    *target == Target::Body && binary && excluded_tokens.contains(source);
-                base64_inputs.push((*target, decoded.to_owned(), binary, excluded));
-                true
-            });
-        }
+        let base64_inputs = inputs
+            .iter()
+            .flat_map(|(target, value)| {
+                base64_targets(value, false)
+                    .into_iter()
+                    .map(|(decoded, binary)| (*target, decoded, binary))
+            })
+            .collect::<Vec<_>>();
         let base64_url_inputs = base64_inputs
             .iter()
-            .filter_map(|(target, value, binary, excluded)| {
+            .filter_map(|(target, value, binary)| {
                 let decoded = decode_request_url_layers(value);
-                (decoded != *value).then_some((*target, decoded, *binary, *excluded))
+                (decoded != *value).then_some((*target, decoded, *binary))
             })
             .collect::<Vec<_>>();
         let mut inputs = inputs
             .into_iter()
-            .map(|(target, value)| (target, value, false, false))
+            .map(|(target, value)| (target, value, false))
             .collect::<Vec<_>>();
         inputs.extend(base64_inputs);
         inputs.extend(base64_url_inputs);
         let scan_xss = self.requests.iter().any(|rule| {
             rule.category == "xss"
-                && inputs.iter().any(|(target, _, _, _)| {
+                && inputs.iter().any(|(target, _, _)| {
                     rule.targets(*target) && scope.permits(rule, Some(*target))
                 })
         });
         let sqli_targets = inputs
             .iter()
-            .filter_map(|(target, value, _, excluded)| {
+            .filter(|(_, _, binary)| !binary)
+            .filter_map(|(target, value, _)| {
                 let enabled = self.requests.iter().any(|rule| {
                     rule.category == "sql_injection"
                         && rule.targets(*target)
                         && scope.permits(rule, Some(*target))
                 });
-                (enabled && sqli_heuristic(value, *excluded)).then_some(*target)
+                (enabled && crate::libinjection::is_sqli(value.as_bytes()).unwrap_or(false))
+                    .then_some(*target)
             })
             .collect::<Vec<_>>();
         let xss_inputs = if scan_xss {
             inputs
                 .iter()
-                .flat_map(|(target, value, _, _)| {
+                .flat_map(|(target, value, _)| {
                     xss_entity_targets(value)
                         .into_iter()
                         .map(|value| (*target, value))
@@ -118,7 +118,7 @@ impl RuleSet {
         };
         let mut url_inputs = Vec::new();
         url_inputs.extend(raw_url_inputs);
-        for (target, value, _, _) in &inputs {
+        for (target, value, _) in &inputs {
             url_inputs.extend(
                 ssrf_url_targets(value)
                     .into_iter()
@@ -147,7 +147,7 @@ impl RuleSet {
         self.requests
             .iter()
             .find(|rule| {
-                let matches_input = inputs.iter().any(|(target, value, binary, _)| {
+                let matches_input = inputs.iter().any(|(target, value, binary)| {
                     rule.targets(*target)
                         && scope.permits(rule, Some(*target))
                         && matches_request_input(
@@ -304,13 +304,8 @@ impl RuleSet {
         if matched == Some(0) {
             return matched.map(|index| &self.requests[index]);
         }
-        let excluded_tokens = if scan_sqli && !align_partial_prefix {
-            excluded_binary_base64_sqli_tokens(body, media, scope)
-        } else {
-            HashSet::new()
-        };
         for input in [&*text, decoded.as_str()] {
-            visit_base64_targets(input, align_partial_prefix, |candidate, binary, source| {
+            visit_base64_targets(input, align_partial_prefix, |candidate, binary| {
                 let xss_inputs = if scan_xss {
                     xss_entity_targets(candidate)
                 } else {
@@ -321,8 +316,10 @@ impl RuleSet {
                 } else {
                     Vec::new()
                 };
+                // Binary candidates still go through explicit signatures below.
                 let sqli_match = scan_sqli
-                    && sqli_heuristic(candidate, binary && excluded_tokens.contains(source));
+                    && !binary
+                    && crate::libinjection::is_sqli(candidate.as_bytes()).unwrap_or(false);
                 for (index, rule) in &body_rules {
                     if matched.is_some_and(|matched| *index >= matched) {
                         continue;
@@ -350,72 +347,6 @@ impl RuleSet {
             .map(|index| &self.requests[index])
             .or_else(|| self.stored_leak(&text, scope))
     }
-}
-
-fn excluded_binary_base64_sqli_tokens(
-    body: &[u8],
-    media: &str,
-    scope: &Scope<'_>,
-) -> HashSet<String> {
-    let mut exclusions = scope.binary_base64_libinjection_exclusions().peekable();
-    if exclusions.peek().is_none() {
-        return HashSet::new();
-    }
-    let is_json = media
-        .split(';')
-        .next()
-        .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"));
-    if !is_json {
-        return HashSet::new();
-    }
-    let Ok(fields) = json::unique_json_object(body) else {
-        return HashSet::new();
-    };
-    exclusions
-        .filter_map(|exclusion| exclusion.matching_tokens(&fields))
-        .flatten()
-        .map(str::to_owned)
-        .collect()
-}
-
-impl BinaryBase64LibinjectionExclusion {
-    fn matching_tokens<'a>(
-        &self,
-        fields: &'a HashMap<String, serde_json::Value>,
-    ) -> Option<Vec<&'a str>> {
-        let items = fields.get(&self.field)?.as_array()?;
-        if fields.len() != self.decimal_fields.len() + 1
-            || !self.decimal_fields.iter().all(|field| {
-                fields.get(field).is_some_and(|value| {
-                    value.is_u64()
-                        || value.as_str().is_some_and(|value| {
-                            !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
-                        })
-                })
-            })
-        {
-            return None;
-        }
-        items
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .filter(|value| self.item_pattern.is_match(value))
-            })
-            .collect()
-    }
-}
-
-fn sqli_heuristic(input: &str, excluded: bool) -> bool {
-    let matched = crate::libinjection::is_sqli(input.as_bytes()).unwrap_or(false);
-    if matched && excluded {
-        tracing::debug!(
-            detector = "libinjection",
-            source = "base64_binary",
-            "excluded SQL injection heuristic for configured JSON array value"
-        );
-    }
-    matched && !excluded
 }
 
 fn matches_request_input(rule: &Rule, input: &str, binary_base64: bool) -> bool {
