@@ -44,6 +44,18 @@ impl<'a> Exchange<'a> {
         let module_rule_settings = screened.module_rules;
         let status = response.status();
         let mut headers = response.headers().clone();
+        if let Some(frameworks) = &state.frameworks {
+            let html = headers
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| {
+                    value
+                        .trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("text/html")
+                });
+            frameworks.observe_response(&site.site.name, &headers, html);
+        }
         self.inspect_response_head(
             admitted,
             status,
@@ -102,19 +114,7 @@ impl<'a> Exchange<'a> {
             .upstreams
             .header_timeout(false)
             .unwrap_or(state.upstream_timeout);
-        // Only an automatically configured site is watched for framework traces.
-        let observer = site.site.rule_packs.is_none().then(|| {
-            rule_packs::Observer::start(
-                &state.detection,
-                &site.site.name,
-                &site.site.upstream,
-                self.client_ip,
-                method,
-                status,
-                &headers,
-            )
-        });
-        let mut upstream_stream = rule_packs::observed(response.bytes_stream(), observer.flatten());
+        let mut upstream_stream = response.bytes_stream();
         let (prefix, remainder) = if inspect_response {
             self.inspect_buffered_response(
                 &mut upstream_stream,
@@ -149,6 +149,33 @@ impl<'a> Exchange<'a> {
             rules,
             method,
         );
+        // Body signals read the start of an HTML or JavaScript response that
+        // reaches the client as plain text.
+        let mut tap = state.frameworks.as_ref().and_then(|frameworks| {
+            let kind = headers
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())?
+                .to_ascii_lowercase();
+            let html = kind.trim_start().starts_with("text/html");
+            let script = kind.contains("javascript") || kind.contains("ecmascript");
+            let plain = headers
+                .get(http::header::CONTENT_ENCODING)
+                .is_none_or(|value| value.as_bytes().eq_ignore_ascii_case(b"identity"));
+            if !(status.is_success() && plain && (html || script)) || is_head {
+                return None;
+            }
+            waf::frameworks::BodyTap::new(
+                frameworks,
+                &site.site.name,
+                admitted.target_uri.path(),
+                html,
+            )
+        });
+        let response_stream = response_stream.inspect(move |item| {
+            if let (Some(tap), Ok(chunk)) = (tap.as_mut(), item) {
+                tap.feed(chunk);
+            }
+        });
         let mut out = Response::new(Body::from_stream(response_stream));
         *out.status_mut() = status;
         strip_hop_headers(&mut headers);

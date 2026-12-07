@@ -26,7 +26,6 @@ impl AppState {
             .collect();
         Self {
             sites,
-            detection: Arc::default(),
             client_ips: Resolver::new(&cfg.trusted_proxies, &cfg.cloudflare_proxies),
             allow: cfg.ip_filter.allow.clone(),
             block: cfg.ip_filter.block.clone(),
@@ -60,11 +59,18 @@ impl AppState {
             maintenance: None,
             challenge: None,
             modules: None,
+            playbooks: None,
+            frameworks: None,
         }
     }
 
-    pub fn with_detection(mut self, detection: Arc<rule_packs::Registry>) -> Self {
-        self.detection = detection;
+    pub fn with_playbooks(mut self, playbooks: Option<Arc<waf::playbook::Runtime>>) -> Self {
+        self.playbooks = playbooks.filter(|runtime| !runtime.is_empty());
+        self
+    }
+
+    pub fn with_frameworks(mut self, frameworks: Option<Arc<waf::frameworks::Registry>>) -> Self {
+        self.frameworks = frameworks;
         self
     }
 

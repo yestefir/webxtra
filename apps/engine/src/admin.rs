@@ -67,7 +67,7 @@ struct AdminState {
     proxy_modules: Option<Arc<crate::modular_proxy::Clients>>,
     managed: Option<Arc<crate::managed::Manager>>,
     site_tls: Arc<crate::site_tls::Runtime>,
-    detection: Arc<waf::rule_packs::Registry>,
+    frameworks: Option<Arc<waf::frameworks::Registry>>,
     readiness: Arc<tokio::sync::Mutex<Option<CachedReadiness>>>,
 }
 
@@ -93,7 +93,7 @@ pub struct Services {
     pub managed: Option<Arc<crate::managed::Manager>>,
     pub replay_nonces: ReplayNonces,
     pub site_tls: Arc<crate::site_tls::Runtime>,
-    pub detection: Arc<waf::rule_packs::Registry>,
+    pub frameworks: Option<Arc<waf::frameworks::Registry>>,
 }
 
 #[derive(Clone)]
@@ -123,7 +123,7 @@ pub fn router(cfg: &Config, services: Services) -> Router {
         proxy_modules: services.proxy_modules,
         managed: services.managed,
         site_tls: services.site_tls,
-        detection: services.detection,
+        frameworks: services.frameworks,
         readiness: Arc::new(tokio::sync::Mutex::new(None)),
     };
     Router::new()
@@ -133,6 +133,7 @@ pub fn router(cfg: &Config, services: Services) -> Router {
         .route("/v1/rules", get(rule_categories))
         .route("/v1/rules/status", get(rule_status))
         .route("/v1/runtime/status", get(runtime_status))
+        .route("/v1/frameworks", get(framework_status))
         .route("/v1/migrations", get(migrations))
         .route("/v1/history", get(history))
         .route("/v1/top-ips", get(top_ips))
@@ -150,8 +151,6 @@ pub fn router(cfg: &Config, services: Services) -> Router {
         .route("/v1/config", get(get_config))
         .route("/v1/config/tls", get(get_tls_status))
         .route("/v1/config/revisions", get(get_revisions))
-        .route("/v1/config/detection", get(get_detection))
-        .route("/internal/config/detection/reset", post(reset_detection))
         .route("/v1/config/revision", get(get_revision))
         .route("/v1/config/pages", get(get_pages))
         .route("/v1/config/page", get(get_page))

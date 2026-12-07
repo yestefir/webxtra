@@ -42,8 +42,8 @@ blocks streaming responses; see
 
 ## Categories
 
-The default rules use these categories: `bad_user_agent`, `command_injection`,
-`data_leak`, `deserialization`, `header_injection`, `ldap_injection`,
+The rules in webxtra-rules use these categories: `auth_bypass`, `bad_user_agent`, `command_injection`,
+`data_leak`, `deserialization`, `file_upload`, `header_injection`, `ldap_injection`,
 `path_traversal`, `protocol`, `prototype_pollution`, `reconnaissance`,
 `sql_injection`, `ssrf`, `template_injection`, `xss`, `xxe`.
 
@@ -134,3 +134,9 @@ the active snapshot plus up to five earlier ones are kept.
   rule counts.
 
 See the [management API](api/management-api.md#rules).
+
+## Attack playbooks
+
+Rules match one request. To follow an attack over several requests, as ordered
+stages per visitor, use [playbooks](playbooks.md). A playbook can react to a
+rule with `rule("name")`.

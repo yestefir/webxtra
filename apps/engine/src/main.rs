@@ -48,7 +48,7 @@ use tokio::{net::TcpListener, sync::watch, task::JoinSet, time::timeout};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{info, warn};
-use waf::{body_inspect, client_ip, nextjs, rules};
+use waf::{body_inspect, client_ip, rules};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -175,12 +175,7 @@ async fn serve(
     let events = Arc::new(events);
     let tunnels = TaskTracker::new();
     let proxy_timeouts = modular.as_ref().map(|runtime| runtime.timeouts);
-    let detection = waf::rule_packs::Registry::open(config_path.as_ref().map(|path| {
-        cfg.managed_store(std::path::Path::new(path))
-            .detection_file()
-    }));
     let shared = Arc::new(world::Shared {
-        detection,
         redis_state,
         identity,
         crawler: crawler.clone(),

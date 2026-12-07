@@ -276,9 +276,14 @@ impl<'a> Exchange<'a> {
                     target_uri.path(),
                     state.paths.is_static(target_uri.path()),
                 );
-            let eligible = mode == Mode::Block && !allowed_ip && (shielded || requires_page);
+            let forced = self
+                .challenge_forced
+                .load(std::sync::atomic::Ordering::Acquire);
+            let eligible =
+                mode == Mode::Block && !allowed_ip && (shielded || requires_page || forced);
             if (is_verify || eligible) && challenge.enabled_for(&site.site.name).await {
-                let decision = challenge.decision(&site.site.name);
+                let mut decision = challenge.decision(&site.site.name);
+                decision.required |= forced;
                 let authority = request
                     .uri()
                     .authority()

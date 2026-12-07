@@ -14,6 +14,66 @@ pub(super) struct Screened<'a> {
     pub has_detection: bool,
 }
 
+impl Exchange<'_> {
+    /// Feeds the request head to the attack playbooks. Only a verdict that
+    /// stops the request is returned; everything else is recorded.
+    pub(super) fn playbook_head(&self) -> Option<Detection<'static>> {
+        let session = self.playbook.as_ref()?;
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .head();
+        self.playbook_outcome(outcome)
+    }
+
+    /// Feeds a window of the request body to the attack playbooks.
+    pub(super) fn playbook_body(&self, window: &[u8]) -> Option<Detection<'static>> {
+        let session = self.playbook.as_ref()?;
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .body(window);
+        self.playbook_outcome(outcome)
+    }
+
+    /// Tells the playbooks that a built-in rule matched. A playbook that
+    /// reacts to it may turn the match into its own verdict.
+    pub(super) fn playbook_rule<'r>(&self, detection: Detection<'r>) -> Detection<'r> {
+        let (Some(session), Detection::Rule(rule)) = (self.playbook.as_ref(), &detection) else {
+            return detection;
+        };
+        let outcome = session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .rule(&rule.name);
+        self.playbook_outcome(outcome).unwrap_or(detection)
+    }
+
+    fn playbook_outcome(&self, outcome: waf::playbook::Outcome) -> Option<Detection<'static>> {
+        if outcome.challenge {
+            self.challenge_forced
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+        let verdict = outcome.enforced().cloned();
+        if verdict.is_none() {
+            for event in &outcome.events {
+                self.audit.record(
+                    &event.category,
+                    &format!("{}:{}", event.playbook, event.stage),
+                    &event.severity,
+                    if event.enforced {
+                        "blocked"
+                    } else {
+                        "monitored"
+                    },
+                    &event.message,
+                );
+            }
+        }
+        verdict.map(Detection::Playbook)
+    }
+}
+
 impl<'a> Exchange<'a> {
     pub(super) async fn screen(
         &self,
@@ -33,12 +93,7 @@ impl<'a> Exchange<'a> {
         let target_uri = admitted.target_uri.clone();
         let mut allowed_ip = modules.is_none() && contains(&state.allow, client_ip);
         let modular_inspection = modules.map(|_| {
-            let mut inspection = Inspection::new(&site.site.name, client_ip, &request, &target_uri);
-            inspection.set_rule_packs(
-                &admitted.rule_packs,
-                site.site.nextjs_image_hosts(),
-                site.site.nextjs_max_action_bytes(&state.limits),
-            );
+            let inspection = Inspection::new(&site.site.name, client_ip, &request, &target_uri);
             inspection
         });
         let module_rules = self
@@ -69,7 +124,6 @@ impl<'a> Exchange<'a> {
             mode,
             modules,
             client_ip,
-            state,
             ..
         } = self;
         let audit = &self.audit;
@@ -152,11 +206,6 @@ impl<'a> Exchange<'a> {
             if &target_uri != request.uri() {
                 let mut original =
                     Inspection::new(&site.site.name, client_ip, &request, request.uri());
-                original.set_rule_packs(
-                    &admitted.rule_packs,
-                    site.site.nextjs_image_hosts(),
-                    site.site.nextjs_max_action_bytes(&state.limits),
-                );
                 original.set_rules_version(rule_settings.2);
                 if let Some(response) = module_gate(
                     clients,
@@ -214,7 +263,6 @@ impl<'a> Exchange<'a> {
         let audit = &self.audit;
         let target_uri = admitted.target_uri.clone();
         let method = method.clone();
-        let content_length = admitted.content_length;
         let public_crawler_read = admitted.public_crawler_read;
         let detection = 'checks: {
             let ua = request
@@ -245,6 +293,9 @@ impl<'a> Exchange<'a> {
                     return Err(response);
                 }
             }
+            if !allowed_ip && let Some(detection) = self.playbook_head() {
+                break 'checks Some(detection);
+            }
             if modules.is_some() {
                 break 'checks None;
             }
@@ -253,31 +304,6 @@ impl<'a> Exchange<'a> {
             }
             if let Some(rule) = rules.user_agent(&ua, &scope) {
                 break 'checks Some(Detection::Rule(rule));
-            }
-            if admitted.rule_packs.contains(&rule_packs::Pack::Nextjs)
-                && scope.category_enabled(nextjs::CATEGORY)
-            {
-                let path = nextjs::path(&target_uri);
-                let normalized_scope = (path != target_uri.path()).then(|| {
-                    Scope::decoded(&state.categories, &state.exclusions, method.as_str(), &path)
-                });
-                let nextjs_scope = normalized_scope.as_ref().unwrap_or(&scope);
-                if let Some(name) = nextjs::inspect_request(
-                    &target_uri,
-                    &path,
-                    &method,
-                    request.headers(),
-                    content_length.unwrap_or(0),
-                    nextjs::RequestPolicy {
-                        image_hosts: site.site.nextjs_image_hosts(),
-                        max_action_bytes: site.site.nextjs_max_action_bytes(&state.limits),
-                    },
-                    nextjs_scope,
-                )
-                .await
-                {
-                    break 'checks Some(Detection::NextJs(name));
-                }
             }
             if !allowed_ip {
                 match state
@@ -317,6 +343,7 @@ impl<'a> Exchange<'a> {
                 .or_else(|| rules.request_head(&target_uri, request.headers(), &scope))
                 .map(Detection::Rule)
         };
+        let detection = detection.map(|detection| self.playbook_rule(detection));
         let inspect_requests = detection.is_none() || mode == Mode::Monitor;
         let has_detection = detection.is_some();
         if let Some(detection) = detection

@@ -1,0 +1,88 @@
+# React2Shell (CVE-2025-55182, tracked for Next.js as CVE-2025-66478)
+#
+# React Server Components decode a "Flight" payload sent to a server function
+# endpoint. Versions 19.0.0 to 19.2.0 of react-server-dom-webpack, -parcel and
+# -turbopack let an unauthenticated request forge a Flight chunk and reach
+# code execution on the server. Frameworks that ship these packages, Next.js
+# App Router among them, are affected.
+#
+# The playbook follows the attack from the first probe to the shell command
+# and never needs the application's version: it reads what the request does.
+#
+#   probe -> flight_markers -> exec_primitive -> shell_command
+#   chunk_forgery is a one-request shortcut for the same attack.
+#
+# This file describes what to look for. It contains no exploit.
+
+playbook react2shell {
+  title       "React2Shell: RSC Flight protocol remote code execution"
+  description "React Server Components Flight protokolune sahte chunk gonderilerek sunucuda uzaktan kod calistirma denemesi."
+  cve         "CVE-2025-55182"
+  category    rsc_rce
+  severity    critical
+  mode        block
+  key         ip
+  window      30m
+
+  # 1. Scanners call a server function with an action id they made up. Real
+  #    clients send the id the build produced: 40 to 64 hex digits.
+  stage probe {
+    when method == "POST"
+         and header("next-action") exists
+         and header("next-action") !~ r"^[0-9a-f]{40,64}$"
+    do score +15, tag "rsc-probe"
+  }
+
+  # 2. A request to a server function carries the object-graph syntax that
+  #    only a forged Flight payload needs: prototype access and the internal
+  #    fields of a response object.
+  stage flight_markers {
+    when method == "POST"
+         and (header("next-action") exists
+              or header("rsc-action-id") exists
+              or content_type contains "multipart/form-data"
+              or content_type contains "text/x-component")
+         and body ~ r#"(?is)__proto__|"_formData"\s*:|"_prefix"\s*:|"_response"\s*:"#
+    do score +40, tag "flight-markers"
+  }
+
+  # 3. The payload reaches for something that runs code: the module system,
+  #    the process object or a function constructor.
+  stage exec_primitive {
+    after flight_markers within 5m
+    when body ~ r"(?i)child_process|process\W{0,8}mainModule|\b(?:exec|spawn|execFile)Sync\b|\brequire\s*\(|new\s+Function\s*\(|\bconstructor\W{1,8}constructor\b"
+    do score +50, tag "rce-attempt", deny, block 24h
+  }
+
+  # 4. What the code is meant to run: a shell, a download or a reverse
+  #    connection. Seeing this means the payload was complete.
+  stage shell_command {
+    after exec_primitive within 5m
+    when body ~ r"(?i)\b(?:curl|wget|certutil|powershell|nc|ncat|socat)\b|/bin/(?:ba)?sh|/dev/tcp/|base64\s+-d|bash\s+-i"
+    do tag "payload-shell", log "React2Shell payload with a shell command", block 7d
+  }
+
+  # Shortcut: `resolved_model` is a chunk state of the server's own, and the
+  # `$N:__proto__` reference walks the prototype chain. No honest client
+  # sends either, so one request is enough.
+  stage chunk_forgery {
+    when method == "POST"
+         and body ~ r#"(?is)"status"\s*:\s*"resolved_model"|\$\d+:__proto__|__proto__\W{0,8}then"#
+    do score +60, tag "chunk-forgery", log "forged Flight chunk", deny, block 24h
+  }
+
+  # After a probe the same address keeps asking for files an application
+  # should not serve. Counted per distinct path.
+  stage enumeration {
+    after probe within 15m
+    when path ~ r"(?i)\.(?:map|env|bak|old)$|/\.git/|/\.env|/_next/server/"
+    times 4 distinct path in 10m
+    do score +20, tag "post-probe-enumeration"
+  }
+
+  # Probe and markers together are already worth stopping.
+  escalate at 55 {
+    log "React2Shell score reached the block threshold"
+    block 24h
+  }
+}

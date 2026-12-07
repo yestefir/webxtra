@@ -34,6 +34,7 @@ when `tls.enabled`). Every request must be [signed](README.md#authentication).
 | [`GET /v1/auth/verify`](#authentication-check) | Test credentials |
 | [`GET /v1/stats`](#statistics-and-runtime) | Counters and summaries |
 | [`GET /v1/runtime/status`](#statistics-and-runtime) | Mode and enabled features |
+| [`GET /v1/frameworks`](#statistics-and-runtime) | Framework each site was found to run |
 | [`GET /metrics`](#statistics-and-runtime) | Prometheus metrics |
 | [`GET /v1/migrations`](#statistics-and-runtime) | Database migrations |
 | [`GET /v1/events`](#events) | Recent events |
@@ -154,6 +155,29 @@ be read.
 
 Settings cannot be changed through the API; `persistent`, `version`,
 `applied_version` and `updated_at` are placeholders.
+
+### `GET /v1/frameworks`
+
+What the engine has learned about the framework of each site, from the
+[framework rules](../playbooks.md#frameworks) in `frameworks_dir`. Without
+`frameworks_dir` the answer is `{"enabled": false}`.
+
+```json
+{
+  "enabled": true,
+  "frameworks": ["nextjs"],
+  "sites": [
+    {"site": "shop", "frameworks": [
+      {"name": "nextjs", "status": "detected", "signals": 2, "threshold": 1,
+       "version": null, "clean_pages": 0}
+    ]}
+  ]
+}
+```
+
+`status` is `detected`, `absent` (500 HTML pages without a signal) or `unknown`
+(not enough seen yet). Sites that have not sent a request yet are not listed.
+What a site has learned is kept in memory and starts over after a restart.
 
 ### `GET /metrics`
 

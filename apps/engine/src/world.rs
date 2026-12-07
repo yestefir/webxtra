@@ -68,8 +68,6 @@ pub struct Shared {
     /// Shared so a replayed management request is still refused after a change.
     pub replay_nonces: admin::ReplayNonces,
     pub site_tls: Arc<crate::site_tls::Runtime>,
-    /// What was learned about each site's framework.
-    pub detection: Arc<waf::rule_packs::Registry>,
 }
 
 /// What opening the configuration produces, before anything is served.
@@ -100,6 +98,7 @@ pub struct World {
     challenge: Option<Arc<Challenge>>,
     stop: watch::Sender<bool>,
     rule_reload: JoinHandle<()>,
+    playbook_reload: Option<JoinHandle<()>>,
 }
 
 impl World {
@@ -107,6 +106,9 @@ impl World {
     pub fn retire(self) {
         let _ = self.stop.send(true);
         self.rule_reload.abort();
+        if let Some(task) = self.playbook_reload {
+            task.abort();
+        }
     }
 }
 
@@ -143,13 +145,36 @@ pub async fn build(
     for listen in empty {
         groups.entry(listen.clone()).or_default();
     }
-    for site in &cfg.sites {
-        shared
-            .detection
-            .register(&site.name, &site.upstream, site.rule_packs.as_deref());
-    }
-    let names: Vec<&str> = cfg.sites.iter().map(|site| site.name.as_str()).collect();
-    shared.detection.retain(&names);
+    // Playbooks come from `playbooks_dir` and from the framework folders of
+    // `frameworks_dir`; with neither set the feature is off.
+    let (playbooks, frameworks) = if cfg.playbooks_dir.is_some() || cfg.frameworks_dir.is_some() {
+        let catalog = load_catalog(cfg.frameworks_dir.as_deref())?;
+        let known = rules.snapshot().request_rule_names();
+        let program = waf::playbook::load_sources(
+            cfg.playbooks_dir.as_deref(),
+            &catalog.playbook_dirs(),
+            Some(&known),
+        )
+        .map_err(|error| format!("playbooks: {error}"))?;
+        tracing::info!(
+            playbooks = program.playbooks.len(),
+            frameworks = ?catalog.names(),
+            "attack playbooks loaded"
+        );
+        let registry = cfg
+            .frameworks_dir
+            .is_some()
+            .then(|| waf::frameworks::Registry::new(catalog));
+        (
+            Some(waf::playbook::Runtime::new(
+                program,
+                waf::playbook::Limits::default(),
+            )),
+            registry,
+        )
+    } else {
+        (None, None)
+    };
     let mut routers = BTreeMap::new();
     for (listen, sites) in groups {
         let state = Arc::new(
@@ -165,8 +190,9 @@ pub async fn build(
             .with_ip_policy(shared.reputation.clone(), shared.crawler.clone())
             .with_identity(shared.identity.clone(), shared.visitor_history.clone())
             .with_maintenance(maintenance.clone())
-            .with_detection(shared.detection.clone())
             .with_challenge(challenge.clone())
+            .with_playbooks(playbooks.clone())
+            .with_frameworks(frameworks.clone())
             .with_modules(
                 shared
                     .modular
@@ -222,16 +248,42 @@ pub async fn build(
                 managed: manager,
                 replay_nonces: shared.replay_nonces.clone(),
                 site_tls: shared.site_tls.clone(),
-                detection: shared.detection.clone(),
+                frameworks: frameworks.clone(),
             },
         )
     });
     let (stop, stopped) = watch::channel(false);
+    let playbook_stop = stopped.clone();
+    let known_rules = rules.clone();
     let rule_reload = tokio::spawn(rules.run(
         cfg.rule_reload_interval_seconds,
         shared.database.clone(),
         stopped,
     ));
+    let playbook_reload = playbooks.map(|runtime| {
+        let plain = cfg.playbooks_dir.clone();
+        let frameworks_dir = cfg.frameworks_dir.clone();
+        tokio::spawn(waf::playbook::watch(
+            cfg.rule_reload_interval_seconds,
+            move || {
+                let catalog = load_catalog(frameworks_dir.as_deref())
+                    .map_err(|error| waf::playbook::Error::general(error))?;
+                let known = known_rules.snapshot().request_rule_names();
+                let program = waf::playbook::load_sources(
+                    plain.as_deref(),
+                    &catalog.playbook_dirs(),
+                    Some(&known),
+                )?;
+                // Both load before either is used, so a broken file changes nothing.
+                if let Some(registry) = &frameworks {
+                    registry.replace(catalog);
+                }
+                waf::playbook::apply(&runtime, program);
+                Ok(())
+            },
+            playbook_stop,
+        ))
+    });
     Ok(World {
         routers,
         admin,
@@ -239,6 +291,7 @@ pub async fn build(
         challenge,
         stop,
         rule_reload,
+        playbook_reload,
     })
 }
 
@@ -384,5 +437,13 @@ impl Reloader {
         Ok(ApplyReport {
             pending_restart: pending.into_iter().collect(),
         })
+    }
+}
+
+fn load_catalog(directory: Option<&std::path::Path>) -> Result<waf::frameworks::Catalog, String> {
+    match directory {
+        Some(directory) => waf::frameworks::Catalog::load(directory)
+            .map_err(|error| format!("frameworks: {error}")),
+        None => Ok(waf::frameworks::Catalog::default()),
     }
 }

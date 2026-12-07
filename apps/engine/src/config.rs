@@ -22,6 +22,13 @@ pub(crate) use validate::valid_migration_table;
 pub struct Config {
     pub sites: Vec<Site>,
     pub rules_dir: Option<PathBuf>,
+    /// Directory of `*.wxs` attack playbooks. Absent: playbooks are off.
+    #[serde(default)]
+    pub playbooks_dir: Option<PathBuf>,
+    /// Framework rules: `<name>/info/info.yml`, `advisories.json` and
+    /// `playbooks/<CVE>/*.wxs` for each framework. Absent: no framework playbooks.
+    #[serde(default)]
+    pub frameworks_dir: Option<PathBuf>,
     #[serde(default)]
     pub allow_empty_rules: bool,
     #[serde(default = "default_rule_reload_interval")]
@@ -301,12 +308,6 @@ pub struct Site {
     pub tls: Option<SiteTls>,
     #[serde(default = "default_allowed_methods")]
     pub allowed_methods: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rule_packs: Option<Vec<waf::rule_packs::Pack>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nextjs: Option<waf::rule_packs::nextjs::Settings>,
-    #[serde(default)]
-    pub nextjs_image_hosts: Vec<String>,
     #[serde(default)]
     pub allowed_paths: AllowedPaths,
     #[serde(default)]
@@ -323,23 +324,6 @@ pub struct Site {
     #[serde(default)]
     pub challenge: bool,
     pub identity: Option<bool>,
-}
-
-impl Site {
-    pub fn nextjs_image_hosts(&self) -> &[String] {
-        self.nextjs
-            .as_ref()
-            .and_then(|settings| settings.image_hosts.as_deref())
-            .unwrap_or(&self.nextjs_image_hosts)
-    }
-
-    pub fn nextjs_max_action_bytes(&self, limits: &Limits) -> u64 {
-        self.nextjs
-            .as_ref()
-            .and_then(|settings| settings.max_action_bytes)
-            .or(self.max_action_bytes)
-            .unwrap_or(limits.max_action_bytes)
-    }
 }
 
 fn default_allowed_methods() -> Vec<String> {

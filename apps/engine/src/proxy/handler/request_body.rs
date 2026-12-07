@@ -74,6 +74,7 @@ impl<'a> Exchange<'a> {
         let inspect_body = inspect_requests
             && body_present
             && (modules.is_some()
+                || self.playbook.is_some()
                 || rules.has_request_body_rules(&scope)
                 || media.contains("xml")
                 || xml_body_route
@@ -160,11 +161,19 @@ impl<'a> Exchange<'a> {
                 None
             };
             body_window_count += 1;
+            let playbook = self.playbook_body(&bytes);
             async move {
                 let mut local = Ok(());
+                if let Some(detection) = playbook
+                    && let Some(response) = detection.apply(audit_ref, mode, false).await
+                {
+                    return Err(Box::new(response));
+                }
                 if let Some(rule) = local_rule
-                    && let Some(response) =
-                        Detection::Rule(rule).apply(audit_ref, mode, false).await
+                    && let Some(response) = self
+                        .playbook_rule(Detection::Rule(rule))
+                        .apply(audit_ref, mode, false)
+                        .await
                 {
                     local = Err(Box::new(response));
                 }

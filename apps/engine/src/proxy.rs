@@ -19,7 +19,7 @@ use reqwest::Url;
 use tokio::{sync::Semaphore, time::timeout};
 use tokio_util::task::TaskTracker;
 use tracing::warn;
-use waf::{identity, rule_packs};
+use waf::identity;
 
 use crate::{
     body_inspect, challenge,
@@ -31,7 +31,6 @@ use crate::{
     inspection_memory::InspectionMemory,
     maintenance,
     modular_proxy::{self, Admission, Clients, Inspection, SamplePhase},
-    nextjs,
     path_policy::{InspectionPaths, ShieldViolation},
     rate_limit::{Limit, RateDecision, RateLimiter},
     reputation,
@@ -68,7 +67,6 @@ struct SiteRuntime {
 
 pub struct AppState {
     sites: Vec<SiteRuntime>,
-    detection: Arc<rule_packs::Registry>,
     client_ips: Resolver,
     allow: Vec<IpNet>,
     block: Vec<IpNet>,
@@ -97,6 +95,8 @@ pub struct AppState {
     maintenance: Option<Arc<maintenance::Maintenance>>,
     challenge: Option<Arc<challenge::Challenge>>,
     modules: Option<Arc<Clients>>,
+    playbooks: Option<Arc<waf::playbook::Runtime>>,
+    frameworks: Option<Arc<waf::frameworks::Registry>>,
 }
 
 impl AppState {}
@@ -139,7 +139,7 @@ struct ResponseRecordScanner {
 
 enum Detection<'a> {
     Rule(&'a Rule),
-    NextJs(&'static str),
+    Playbook(waf::playbook::Verdict),
     Shield(ShieldViolation),
     Ip,
     Reputation,

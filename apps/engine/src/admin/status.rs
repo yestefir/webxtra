@@ -40,6 +40,18 @@ pub(super) async fn runtime_status(State(state): State<AdminState>) -> Response 
     }))
 }
 
+/// Which frameworks each site has been found to run, and their versions.
+pub(super) async fn framework_status(State(state): State<AdminState>) -> Response {
+    let Some(registry) = state.frameworks.as_deref() else {
+        return private_json(serde_json::json!({"enabled": false}));
+    };
+    private_json(serde_json::json!({
+        "enabled": true,
+        "frameworks": registry.framework_names(),
+        "sites": registry.snapshot(),
+    }))
+}
+
 pub(super) async fn migrations(State(state): State<AdminState>) -> Response {
     let Some(database) = state.events.database.as_deref() else {
         return private_json(serde_json::json!({"enabled": false}));

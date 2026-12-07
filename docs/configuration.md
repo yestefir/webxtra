@@ -21,6 +21,8 @@ waf waf.yml           # start
 | `sites` | required | [Sites](#sites) to protect; at least one |
 | `mode` | `block` | `block` or `monitor`; sites can [override it](multi-site.md#observe-a-new-site-first) |
 | `rules_dir` | none | Directory with the [rule files](rules.md) |
+| `playbooks_dir` | none | Directory with [attack playbooks](playbooks.md) (`*.wxs`, sub-folders included); reloaded with the rules |
+| `frameworks_dir` | none | Directory of [framework rules](playbooks.md#frameworks): `<name>/info/info.yml`, `advisories.json` and `playbooks/<CVE>/*.wxs`; reloaded with the rules |
 | `allow_empty_rules` | `false` | Allow a site with no active request or response rule |
 | `rule_reload_interval_seconds` | `30` | Rule file reload interval; `0` disables it |
 | `rule_updates` | `mode: off` | [Signed rule releases](protection.md#updating-rules): `off`, `notify` or `auto`; `interval_hours` (24) |
@@ -55,9 +57,6 @@ Other sections: [`limits`](#limits), [`timeouts`](#timeouts),
 | `allowed_methods` | `GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS` | Extension methods such as `PROPFIND` must be listed. `CONNECT`, `TRACE` and `TRACK` are always refused |
 | `allowed_paths` | unset | Regular expressions; when set, other paths return `404` |
 | `rules_overlay_dir` | unset | Extra [rules for this site](rules.md#site-overlays) |
-| `rule_packs` | [Detected](protection.md#application-rule-packs) | Explicit list of framework rule packs. An empty list uses only general rules |
-| `nextjs.image_hosts` | `nextjs_image_hosts` or `[]` | Remote hosts the active Next.js pack allows for image optimization |
-| `nextjs.max_action_bytes` | Site or global `max_action_bytes` | Action size limit when the Next.js pack is active |
 | `ws_upstream` | unset | Separate upstream for socket routes |
 | `ws_routes` | `/socket.io` when `ws_upstream` is set | List of `{path, strip_prefix}` |
 | `max_body_bytes`, `max_action_bytes`, `max_upload_bytes`, `max_chunk_bytes`, `chunk_paths` | from `limits` | Per-site body limits |

@@ -74,7 +74,6 @@ const pageHosts = computed(() => (props.site.hosts?.length ? [...props.site.host
         <p v-if="!published" class="sub">Bu site henüz yayınlanmadı; anahtarlar yayınlandıktan sonra kullanılabilir.</p>
         <SiteSwitches v-else :site="site.name" @changed="emit('switched')" />
       </div>
-      <SiteFramework :site="site" :published="published" @touch="emit('touch')" />
       <div class="form">
         <h4 class="wide">İstek kuralları <small>taslağa kaydedilir</small></h4>
         <fieldset class="wide">

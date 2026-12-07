@@ -37,6 +37,10 @@ struct Exchange<'a> {
     client_ip: IpAddr,
     trusted_peer: bool,
     peer: SocketAddr,
+    /// The visitor's progress through the attack playbooks.
+    playbook: Option<std::sync::Mutex<waf::playbook::Session>>,
+    /// A playbook asked for the browser challenge for this visitor.
+    challenge_forced: AtomicBool,
 }
 
 /// A stage hands its result to the next one, or ends the exchange with the
@@ -130,7 +134,28 @@ impl<'a> Exchange<'a> {
             .events
             .audit(&site.site.name, client_ip, &request)
             .with_challenge(state.challenge.as_deref());
+        let playbook = state.playbooks.as_ref().map(|runtime| {
+            let info = waf::playbook::RequestInfo::from_http(
+                client_ip,
+                request.method(),
+                request.uri(),
+                request.headers(),
+            );
+            // Playbooks of a framework run only where the site shows it, and
+            // only for the versions the advisory affects.
+            let session = match &state.frameworks {
+                Some(frameworks) => {
+                    frameworks.observe_request(&site.site.name, &info);
+                    let view = frameworks.view(&site.site.name);
+                    runtime.session_filtered(info, |playbook| view.allows(playbook))
+                }
+                None => runtime.session(info),
+            };
+            std::sync::Mutex::new(session)
+        });
         Ok(Self {
+            challenge_forced: AtomicBool::new(false),
+            playbook,
             state,
             site,
             mode,

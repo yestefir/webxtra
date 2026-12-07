@@ -11,7 +11,7 @@ impl Snapshot {
         rules.extend(&files, &mut HashMap::new(), false)?;
         let categories = rules
             .categories()
-            .chain(["nextjs", "ai_bots", "fake_crawler", "path_shield"])
+            .chain(["ai_bots", "fake_crawler", "path_shield"])
             .map(|name| (name.to_owned(), previous.get(name).copied().unwrap_or(true)))
             .collect();
         let mut digest = Context::new(&SHA256);
@@ -232,7 +232,8 @@ impl RuleEngine {
         let raw_path = go_uri_raw_path(&request.uri, phase);
         let query = go_uri_query(&request.uri, phase);
         let path = go_decode_uri_path(&raw_path);
-        let uri = go_uri_projection(&raw_path, query.as_deref())?;
+        // Validates the request target; the projection itself is unused.
+        go_uri_projection(&raw_path, query.as_deref())?;
         if matches!(phase, Phase::Body) {
             let method = request.method.as_str();
             let scope = Scope::decoded(&current.categories, &self.exclusions, method, &path);
@@ -270,33 +271,6 @@ impl RuleEngine {
             .and_then(|value| current.rules.user_agent(&value, &scope))
         {
             return Ok(Decision::from_rule(Some(rule)));
-        }
-        if request.rule_packs.contains(&waf::rule_packs::Pack::Nextjs) {
-            let normalized = nextjs::path(&uri);
-            let next_scope = Scope::decoded(
-                &current.categories,
-                &self.exclusions,
-                method.as_str(),
-                &normalized,
-            );
-            if let Some(rule) = nextjs::inspect_request(
-                &uri,
-                &normalized,
-                &method,
-                &headers,
-                body.len() as u64,
-                nextjs::RequestPolicy {
-                    image_hosts: &request.nextjs_image_hosts,
-                    max_action_bytes: request
-                        .nextjs_max_action_bytes
-                        .unwrap_or(self.max_inspect_bytes as u64),
-                },
-                &next_scope,
-            )
-            .await
-            {
-                return Ok(Decision::deny(nextjs::CATEGORY, rule));
-            }
         }
         let content_type = headers
             .get(header::CONTENT_TYPE)

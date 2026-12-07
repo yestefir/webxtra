@@ -203,10 +203,6 @@ pub struct Inspection<'a> {
     uri: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     header: Headers,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    nextjs_image_hosts: Vec<String>,
-    rule_packs: Vec<waf::rule_packs::Pack>,
-    nextjs_max_action_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rules_version: Option<u64>,
 }
