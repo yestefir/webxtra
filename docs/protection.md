@@ -148,6 +148,19 @@ It checks at startup and then every interval. Run `--update-rules` once before
 the first start, since the engine will not start with an empty rule directory.
 A change to `rule_updates` takes effect after a restart.
 
+The downloader defaults to releases with whole-number tags such as `v4`
+and `v5`. Set `WAF_HOT_RULES_SET_ENABLED=true` in the engine environment
+to also consider prereleases such as `v4.1` and `v4.103`. The downloader
+selects the highest published revision of the current stable release.
+`v4.103` is newer than `v4.9`, and `v5` is newer than every `v4` revision.
+This setting applies to `--update-rules` downloads and to the scheduled
+`notify` and `auto` checks. An explicit `--from <dir>` uses the signed
+package in that directory.
+
+Turning off the hot channel stops future hot downloads. An already installed
+hot revision stays in place until a newer stable bundle replaces it.
+Use a fresh rules directory when returning to an engine that predates hot support.
+
 ## Shielded paths
 
 Paths in `paths.shielded` reject cross-site requests, untrusted `Origin` or

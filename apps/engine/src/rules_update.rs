@@ -3,8 +3,8 @@
 //! files up through its normal rule reload.
 
 use std::{
-    collections::BTreeMap, collections::HashMap, error::Error, fs, path::Path, path::PathBuf,
-    time::Duration,
+    collections::BTreeMap, collections::HashMap, error::Error, fmt, fs, num::NonZeroU64,
+    path::Path, path::PathBuf, str::FromStr, time::Duration,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -14,7 +14,8 @@ use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
 use waf::rules::{Files, RuleSet};
 
-const RELEASE: &str = "https://github.com/yestefir/webxtra-rules/releases/latest/download";
+const RELEASES: &str = "https://github.com/yestefir/webxtra-rules/releases";
+const RELEASE_API: &str = "https://api.github.com/repos/yestefir/webxtra-rules/releases";
 /// Public half of the key that signs releases of the rule repository.
 const PUBLIC_KEY: &str = "l1YYX2yy58tjJ0n7EwVMu49FdJ19nPRRZQXKrMZavZA=";
 const BUNDLE: &str = "bundle.json";
@@ -22,7 +23,8 @@ const SIGNATURE: &str = "bundle.json.sig";
 /// Marks a directory as managed here and records what is installed.
 const VERSION_FILE: &str = "bundle.version";
 const MAX_BUNDLE_BYTES: usize = 4 << 20;
-const FORMAT: u32 = 1;
+const STABLE_FORMAT: u32 = 1;
+const HOT_FORMAT: u32 = 2;
 /// Framework rules (`frameworks_dir` should point here) live in this folder of
 /// the rules directory.
 const FRAMEWORKS: &str = "frameworks";
@@ -60,6 +62,8 @@ impl Default for Settings {
 struct Bundle {
     format: u32,
     version: u64,
+    #[serde(default)]
+    revision: Option<NonZeroU64>,
     files: BTreeMap<String, String>,
     /// Framework folders by relative path, e.g. `nextjs/info/info.yml`. An
     /// engine that predates the field ignores it and keeps the general rules.
@@ -67,12 +71,86 @@ struct Bundle {
     frameworks: BTreeMap<String, String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct BundleVersion {
+    major: u64,
+    revision: Option<NonZeroU64>,
+}
+
+impl fmt::Display for BundleVersion {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{}", self.major)?;
+        if let Some(revision) = self.revision {
+            write!(out, ".{revision}")?;
+        }
+        Ok(())
+    }
+}
+
+impl FromStr for BundleVersion {
+    type Err = Failure;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let (major, revision) = value
+            .split_once('.')
+            .map_or((value, None), |(major, revision)| (major, Some(revision)));
+        let version = Self {
+            major: major.parse()?,
+            revision: revision.map(str::parse).transpose()?,
+        };
+        if version.to_string() != value || (version.major == 0 && version.revision.is_some()) {
+            return Err("invalid rule bundle version".into());
+        }
+        Ok(version)
+    }
+}
+
+impl Bundle {
+    fn version(&self) -> BundleVersion {
+        BundleVersion {
+            major: self.version,
+            revision: self.revision,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+}
+
+impl Release {
+    fn version(&self) -> Option<BundleVersion> {
+        let version: BundleVersion = self.tag_name.strip_prefix('v')?.parse().ok()?;
+        (!self.draft && version.major > 0 && self.prerelease == version.revision.is_some())
+            .then_some(version)
+    }
+}
+
+fn hot_rules_enabled() -> bool {
+    std::env::var("WAF_HOT_RULES_SET_ENABLED")
+        .is_ok_and(|value| value.trim().eq_ignore_ascii_case("true") || value.trim() == "1")
+}
+
 pub async fn run(target: &Path, from: Option<&Path>) -> Result<(), Failure> {
-    let (bundle, signature) = match from {
-        Some(dir) => (fs::read(dir.join(BUNDLE))?, fs::read(dir.join(SIGNATURE))?),
-        None => fetch().await?,
+    let key = STANDARD.decode(PUBLIC_KEY)?;
+    let bundle = match from {
+        Some(dir) => verify(
+            &fs::read(dir.join(BUNDLE))?,
+            &fs::read(dir.join(SIGNATURE))?,
+            &key,
+        )?,
+        None => fetch(&key, hot_rules_enabled()).await?,
     };
-    match install(target, &bundle, &signature, &STANDARD.decode(PUBLIC_KEY)?)? {
+    // Turning off the hot channel must not replace an installed hot patch
+    // with an older stable bundle.
+    if from.is_none() && installed_version(target)?.is_some_and(|v| v > bundle.version()) {
+        println!("installed rules are newer than the selected channel");
+        return Ok(());
+    }
+    match install_bundle(target, bundle)? {
         Some(version) => println!("rules version {version} installed in {}", target.display()),
         None => println!("rules are up to date"),
     }
@@ -93,44 +171,91 @@ pub async fn watch(settings: Settings, target: PathBuf) {
 }
 
 async fn check(mode: Mode, target: &Path) -> Result<(), Failure> {
-    let (data, signature) = fetch().await?;
-    let key = STANDARD.decode(PUBLIC_KEY)?;
-    if mode == Mode::Auto {
-        if let Some(version) = install(target, &data, &signature, &key)? {
-            info!(version, "rule update installed");
-        }
+    let bundle = fetch(&STANDARD.decode(PUBLIC_KEY)?, hot_rules_enabled()).await?;
+    let available = bundle.version();
+    let installed = installed_version(target)?;
+    if installed.is_some_and(|current| available <= current) {
         return Ok(());
     }
-    let available = verify(&data, &signature, &key)?.version;
-    let installed = installed_version(target)?;
-    if installed.is_none_or(|current| available > current) {
-        info!(available, ?installed, "a rule update is available");
+    if mode == Mode::Auto {
+        if let Some(version) = install_bundle(target, bundle)? {
+            info!(%version, "rule update installed");
+        }
+    } else {
+        info!(%available, ?installed, "a rule update is available");
     }
     Ok(())
 }
 
-async fn fetch() -> Result<(Vec<u8>, Vec<u8>), Failure> {
+async fn fetch(key: &[u8], hot: bool) -> Result<Bundle, Failure> {
     let client = reqwest::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(30))
         .user_agent("webxtra-waf")
         .build()?;
-    Ok((
-        download(&client, BUNDLE).await?,
-        download(&client, SIGNATURE).await?,
-    ))
+    let (base, expected) = if hot {
+        let version = latest_hot_channel_version(&client).await?;
+        (format!("{RELEASES}/download/v{version}"), Some(version))
+    } else {
+        (format!("{RELEASES}/latest/download"), None)
+    };
+    let data = download(&client, &format!("{base}/{BUNDLE}")).await?;
+    let signature = download(&client, &format!("{base}/{SIGNATURE}")).await?;
+    verify_download(&data, &signature, key, expected)
 }
 
-async fn download(client: &reqwest::Client, name: &str) -> Result<Vec<u8>, Failure> {
-    let mut response = client
-        .get(format!("{RELEASE}/{name}"))
-        .send()
-        .await?
-        .error_for_status()?;
+async fn latest_hot_channel_version(client: &reqwest::Client) -> Result<BundleVersion, Failure> {
+    let latest: Release =
+        serde_json::from_slice(&download(client, &format!("{RELEASE_API}/latest")).await?)?;
+    let stable = latest
+        .version()
+        .filter(|version| version.revision.is_none())
+        .ok_or("latest stable rule release has an invalid tag")?;
+    let mut newest = stable;
+    for page in 1.. {
+        let url = format!("{RELEASE_API}?per_page=100&page={page}");
+        let releases: Vec<Release> = serde_json::from_slice(&download(client, &url).await?)?;
+        newest = newest.max(newest_hot_revision(stable, &releases));
+        if releases.len() < 100 {
+            break;
+        }
+    }
+    Ok(newest)
+}
+
+fn newest_hot_revision(stable: BundleVersion, releases: &[Release]) -> BundleVersion {
+    releases
+        .iter()
+        .filter_map(Release::version)
+        .filter(|version| version.major == stable.major && version.revision.is_some())
+        .max()
+        .unwrap_or(stable)
+}
+
+fn verify_download(
+    data: &[u8],
+    signature: &[u8],
+    key: &[u8],
+    expected: Option<BundleVersion>,
+) -> Result<Bundle, Failure> {
+    let bundle = verify(data, signature, key)?;
+    let version = bundle.version();
+    if let Some(expected) = expected {
+        if version != expected {
+            return Err(format!("release v{expected} contains signed rules {version}").into());
+        }
+    } else if version.revision.is_some() {
+        return Err("stable rule channel returned a hot bundle".into());
+    }
+    Ok(bundle)
+}
+
+async fn download(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, Failure> {
+    let mut response = client.get(url).send().await?.error_for_status()?;
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if body.len() + chunk.len() > MAX_BUNDLE_BYTES {
-            return Err(format!("{name} is too large").into());
+            return Err("rule release download is too large".into());
         }
         body.extend_from_slice(&chunk);
     }
@@ -145,13 +270,16 @@ fn verify(data: &[u8], signature: &[u8], key: &[u8]) -> Result<Bundle, Failure> 
         .verify(data, signature)
         .map_err(|_| "bundle signature is not valid")?;
     let bundle: Bundle = serde_json::from_slice(data)?;
-    if bundle.format != FORMAT {
-        return Err(format!("bundle format {} needs a newer engine", bundle.format).into());
+    match (bundle.format, bundle.revision) {
+        (STABLE_FORMAT, None) => {}
+        (HOT_FORMAT, Some(_)) if bundle.version > 0 => {}
+        (STABLE_FORMAT | HOT_FORMAT, _) => return Err("invalid rule bundle revision".into()),
+        _ => return Err(format!("bundle format {} needs a newer engine", bundle.format).into()),
     }
     Ok(bundle)
 }
 
-fn installed_version(target: &Path) -> Result<Option<u64>, Failure> {
+fn installed_version(target: &Path) -> Result<Option<BundleVersion>, Failure> {
     match fs::read_to_string(target.join(VERSION_FILE)) {
         Ok(text) => Ok(Some(text.trim().parse()?)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -161,22 +289,15 @@ fn installed_version(target: &Path) -> Result<Option<u64>, Failure> {
 
 /// Returns the version written, or `None` when it is already installed.
 /// Nothing changes on disk unless every check passes.
-fn install(
-    target: &Path,
-    data: &[u8],
-    signature: &[u8],
-    key: &[u8],
-) -> Result<Option<u64>, Failure> {
-    let bundle = verify(data, signature, key)?;
+fn install_bundle(target: &Path, bundle: Bundle) -> Result<Option<BundleVersion>, Failure> {
+    let version = bundle.version();
     let installed = installed_version(target)?;
     match installed {
-        Some(current) if bundle.version == current => return Ok(None),
-        Some(current) if bundle.version < current => {
-            return Err(format!(
-                "bundle version {} is older than the installed {current}",
-                bundle.version
-            )
-            .into());
+        Some(current) if version == current => return Ok(None),
+        Some(current) if version < current => {
+            return Err(
+                format!("bundle version {version} is older than the installed {current}").into(),
+            );
         }
         // Never take over a directory that holds somebody's own rules.
         None if !yaml_files(target)?.is_empty() => {
@@ -224,8 +345,18 @@ fn install(
             fs::remove_file(target.join(name))?;
         }
     }
-    fs::write(target.join(VERSION_FILE), format!("{}\n", bundle.version))?;
-    Ok(Some(bundle.version))
+    fs::write(target.join(VERSION_FILE), format!("{version}\n"))?;
+    Ok(Some(version))
+}
+
+#[cfg(test)]
+fn install(
+    target: &Path,
+    data: &[u8],
+    signature: &[u8],
+    key: &[u8],
+) -> Result<Option<BundleVersion>, Failure> {
+    install_bundle(target, verify(data, signature, key)?)
 }
 
 /// A framework file the bundle may carry: `<name>/info/info.yml`,
@@ -345,6 +476,69 @@ mod tests {
         .unwrap()
     }
 
+    fn version(value: &str) -> BundleVersion {
+        value.parse().unwrap()
+    }
+
+    #[test]
+    fn selects_hot_updates_for_the_current_stable_release_in_numeric_order() {
+        let stable = version("4");
+        let release = |tag_name: &str, prerelease, draft| Release {
+            tag_name: tag_name.to_owned(),
+            draft,
+            prerelease,
+        };
+        let entries = [
+            release("v4.9", true, false),
+            release("v4.103", true, false),
+            release("v4.1000", true, true),
+            release("v4.1001", false, false),
+            release("v3.999", true, false),
+            release("v5.999", true, false),
+            release("v4.00", true, false),
+            release("v4.100.1", true, false),
+            release("v04.2000", true, false),
+        ];
+        assert_eq!(newest_hot_revision(stable, &entries), version("4.103"));
+        assert_eq!(newest_hot_revision(stable, &[]), stable);
+        assert!(version("4.103") > stable);
+        assert!(version("5") > version("4.103"));
+    }
+
+    #[test]
+    fn verifies_the_signed_hot_version_and_prevents_downgrades() {
+        let root = std::env::temp_dir().join(format!("waf-hot-rules-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let key = key();
+        let mut hot: serde_json::Value =
+            serde_json::from_slice(&bundle(4, "request.yaml", "hot")).unwrap();
+        hot["format"] = 2.into();
+        hot["revision"] = 103.into();
+        let data = serde_json::to_vec(&hot).unwrap();
+        let signature = key.sign(&data);
+        let public = key.public_key().as_ref();
+        assert!(verify_download(&data, signature.as_ref(), public, None).is_err());
+        assert!(
+            verify_download(&data, signature.as_ref(), public, Some(version("4.102"))).is_err()
+        );
+        let verified =
+            verify_download(&data, signature.as_ref(), public, Some(version("4.103"))).unwrap();
+        assert_eq!(
+            install_bundle(&root, verified).unwrap(),
+            Some(version("4.103"))
+        );
+        assert_eq!(installed_version(&root).unwrap(), Some(version("4.103")));
+
+        let stable = bundle(4, "request.yaml", "old");
+        assert!(install(&root, &stable, key.sign(&stable).as_ref(), public).is_err());
+        let stable = bundle(5, "request.yaml", "new");
+        assert_eq!(
+            install(&root, &stable, key.sign(&stable).as_ref(), public).unwrap(),
+            Some(version("5"))
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn only_signed_newer_and_valid_bundles_are_installed() {
         let root = std::env::temp_dir().join(format!("waf-rules-update-{}", std::process::id()));
@@ -364,7 +558,7 @@ mod tests {
         assert!(install(&root, &second, forged.as_ref(), key.public_key().as_ref()).is_err());
         assert!(!root.exists());
 
-        assert_eq!(apply(&second).unwrap(), Some(2));
+        assert_eq!(apply(&second).unwrap(), Some(version("2")));
         assert_eq!(apply(&second).unwrap(), None);
         assert!(apply(&bundle(1, "request.yaml", "old")).is_err());
         assert!(apply(&bundle(3, "request.yaml", "(")).is_err());
@@ -372,7 +566,10 @@ mod tests {
         let installed = fs::read_to_string(root.join("request.yaml")).unwrap();
         assert!(installed.contains("'one'"));
 
-        assert_eq!(apply(&bundle(3, "other.yaml", "two")).unwrap(), Some(3));
+        assert_eq!(
+            apply(&bundle(3, "other.yaml", "two")).unwrap(),
+            Some(version("3"))
+        );
         assert!(!root.join("request.yaml").exists());
 
         fs::remove_file(root.join(VERSION_FILE)).unwrap();
@@ -420,7 +617,10 @@ detect:
             ("demo/info/info.yml", INFO),
             ("demo/playbooks/CVE-2026-1/attack.wxs", WXS),
         ];
-        assert_eq!(apply(&with_frameworks(1, &good)).unwrap(), Some(1));
+        assert_eq!(
+            apply(&with_frameworks(1, &good)).unwrap(),
+            Some(version("1"))
+        );
         assert!(
             root.join("frameworks/demo/playbooks/CVE-2026-1/attack.wxs")
                 .exists()
@@ -451,20 +651,26 @@ detect:
                 .exists()
         );
         assert!(!root.join("frameworks.new").exists());
-        assert_eq!(installed_version(&root).unwrap(), Some(1));
+        assert_eq!(installed_version(&root).unwrap(), Some(version("1")));
 
         // A newer bundle replaces the set; one without frameworks removes it.
         let moved = [
             ("demo/info/info.yml", INFO),
             ("demo/playbooks/CVE-2026-2/attack.wxs", WXS),
         ];
-        assert_eq!(apply(&with_frameworks(3, &moved)).unwrap(), Some(3));
+        assert_eq!(
+            apply(&with_frameworks(3, &moved)).unwrap(),
+            Some(version("3"))
+        );
         assert!(!root.join("frameworks/demo/playbooks/CVE-2026-1").exists());
         assert!(
             root.join("frameworks/demo/playbooks/CVE-2026-2/attack.wxs")
                 .exists()
         );
-        assert_eq!(apply(&bundle(4, "request.yaml", "one")).unwrap(), Some(4));
+        assert_eq!(
+            apply(&bundle(4, "request.yaml", "one")).unwrap(),
+            Some(version("4"))
+        );
         assert!(!root.join("frameworks").exists());
         fs::remove_dir_all(&root).unwrap();
     }
@@ -497,6 +703,7 @@ mod real_bundle {
             key.public_key().as_ref(),
         )
         .unwrap();
-        assert_eq!(version, Some(7));
+        let published: super::Bundle = serde_json::from_slice(&data).unwrap();
+        assert_eq!(version, Some(published.version()));
     }
 }

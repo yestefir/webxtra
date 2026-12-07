@@ -2,7 +2,7 @@ name: webxtra
 
 services:
   waf:
-    image: ghcr.io/yestefir/webxtra:${WEBXTRA_VERSION:-0.1.0-alpha.11}
+    image: ghcr.io/yestefir/webxtra:${WEBXTRA_VERSION:-0.1.0-alpha.12}
     build:
       context: ./apps/engine
     restart: unless-stopped
@@ -12,6 +12,7 @@ services:
       WAF_UPSTREAM_URL: ${WAF_UPSTREAM_URL:-http://host.docker.internal:3000}
       CONSOLE_HOST: ${CONSOLE_HOST:-console.localhost}
       WAF_CHALLENGE_SECRET: ${WAF_CHALLENGE_SECRET:-}
+      WAF_HOT_RULES_SET_ENABLED: ${WAF_HOT_RULES_SET_ENABLED:-false}
     volumes:
       - ${WAF_CONFIG:-./apps/engine/waf.compose.yml}:/etc/waf/waf.yml:ro
       # Everything the WAF changes at runtime: managed/, pages/<host>/, site-overrides.json.
@@ -29,7 +30,7 @@ services:
       start_period: 15s
 
   console:
-    image: ghcr.io/yestefir/webxtra-console:${WEBXTRA_VERSION:-0.1.0-alpha.11}
+    image: ghcr.io/yestefir/webxtra-console:${WEBXTRA_VERSION:-0.1.0-alpha.12}
     profiles: [console]
     build:
       context: ./apps/console
