@@ -160,7 +160,10 @@ pub(super) async fn add_ban(call: Call) -> Result<Response, Status> {
             },
         };
         if !(0..=8760).contains(&hours) {
-            return make_response(400, json!({"error":"Duration must be between 0 and 8760 hours"}));
+            return make_response(
+                400,
+                json!({"error":"Duration must be between 0 and 8760 hours"}),
+            );
         }
         let reason = input
             .get("reason")
