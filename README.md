@@ -25,8 +25,9 @@ abuse, and can require a browser challenge before traffic reaches your servers.
 
 ## Quick start
 
-You need Docker with Docker Compose. Clone the repository and run the setup
-script. To protect your own application, set `WAF_UPSTREAM_URL` in the
+You need Docker with Docker Compose. Clone the repository with
+`git clone --recurse-submodules https://github.com/yestefir/webxtra.git` and run
+the setup script. To protect your own application, set `WAF_UPSTREAM_URL` in the
 environment before the first run, or edit it in `.env` and run the script again.
 
 ```powershell

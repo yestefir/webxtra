@@ -15,6 +15,7 @@ RUN apt-get update \
     && chown 10001:10001 /var/lib/waf
 
 COPY --from=build /src/target/release/waf /usr/local/bin/waf
+COPY --from=build /src/third-party/libinjection/COPYING /usr/share/licenses/libinjection/COPYING
 COPY --from=build /src/rules /opt/waf/rules
 COPY --from=build /src/pages /opt/waf/pages
 
