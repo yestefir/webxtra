@@ -763,9 +763,7 @@ fn redact_body(window: &[u8]) -> String {
     let json = JSON.get_or_init(|| {
         regex::Regex::new(r#"(?i)("[^"]*(?:pass|pwd|secret|token|key|auth|cookie|session|otp|pin|card|cvv)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*""#).unwrap()
     });
-    let xml = XML.get_or_init(|| {
-        regex::Regex::new(r"(?is)(<value>)(.*?)(</value>)").unwrap()
-    });
+    let xml = XML.get_or_init(|| regex::Regex::new(r"(?is)(<value>)(.*?)(</value>)").unwrap());
     let mut out = text.into_owned();
     if out.contains("<methodCall") {
         out = xml.replace_all(&out, "${1}[REDACTED]${3}").into_owned();
