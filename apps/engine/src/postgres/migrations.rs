@@ -59,6 +59,11 @@ pub(super) const MIGRATIONS: &[(i64, &str, &str)] = &[
         "LockAggregateBackfill",
         include_str!("../../migrations/0008_lock_aggregate_backfill.sql"),
     ),
+    (
+        9,
+        "EventStatusBody",
+        include_str!("../../migrations/0009_event_status_body.sql"),
+    ),
 ];
 
 impl MigrationSettings {

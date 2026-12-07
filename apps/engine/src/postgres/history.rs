@@ -55,12 +55,15 @@ impl Database {
                     String,
                     String,
                     String,
+                    i32,
+                    String,
                 ),
             >(
                 "SELECT id, ts, COALESCE(site, ''), COALESCE(ip, ''), COALESCE(method, ''),
                         COALESCE(path, ''), COALESCE(category, ''), COALESCE(rule, ''),
                         COALESCE(severity, 'medium'), COALESCE(action, ''),
-                        COALESCE(user_agent, ''), COALESCE(detail, '')
+                        COALESCE(user_agent, ''), COALESCE(detail, ''),
+                        COALESCE(status, 0), COALESCE(body, '')
                  FROM waf_events
                  WHERE ($1 = '' OR site = $1) AND ($2 = '' OR category = $2)
                    AND ($3 = '' OR severity = $3) AND ($4 = '' OR ip = $4)
@@ -95,13 +98,15 @@ impl Database {
                     action,
                     user_agent,
                     detail,
+                    status,
+                    body,
                 )| {
                     let timestamp = timestamp
                         .format(&::time::format_description::well_known::Rfc3339)
                         .map_err(|_| {
                             sqlx::Error::Protocol("invalid event timestamp".to_owned())
                         })?;
-                    Ok(serde_json::json!({"id":id,"time":timestamp,"site":site,"ip":ip,"method":method,"path":path,"category":category,"rule":rule,"severity":severity,"action":action,"user_agent":user_agent,"detail":detail}))
+                    Ok(serde_json::json!({"id":id,"time":timestamp,"site":site,"ip":ip,"method":method,"path":path,"category":category,"rule":rule,"severity":severity,"action":action,"user_agent":user_agent,"detail":detail,"status":status,"body":body}))
                 },
             )
             .collect()
