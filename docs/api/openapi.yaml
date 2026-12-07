@@ -10,8 +10,8 @@ info:
     `X-WAF-Content-SHA256`, joined by newlines. OpenAPI cannot express this
     scheme, so generated clients need a signing step; see `docs/api/README.md`.
   license:
-    name: Webxtra WAF Non-Commercial License
-    identifier: LicenseRef-Webxtra-NonCommercial
+    name: MIT License
+    identifier: MIT
 servers:
   - url: http://127.0.0.1:9090
     description: Default loopback listener
