@@ -50,6 +50,10 @@ pub struct Event {
     action: String,
     user_agent: String,
     detail: String,
+    /// Status code the client finally received; 0 when unknown.
+    status: u16,
+    /// Redacted, truncated sample of the request body.
+    body: String,
 }
 
 impl<'de> Deserialize<'de> for Event {
@@ -89,6 +93,8 @@ impl<'de> Deserialize<'de> for Event {
                         "action",
                         "user_agent",
                         "detail",
+                        "status",
+                        "body",
                     ]
                     .into_iter()
                     .find(|field| waf::module::go_json_field_eq(&key, field));
@@ -109,6 +115,12 @@ impl<'de> Deserialize<'de> for Event {
                         Some("action") => set_string(&mut event.action, map.next_value()?),
                         Some("user_agent") => set_string(&mut event.user_agent, map.next_value()?),
                         Some("detail") => set_string(&mut event.detail, map.next_value()?),
+                        Some("status") => {
+                            if let Some(value) = map.next_value::<Option<u16>>()? {
+                                event.status = value;
+                            }
+                        }
+                        Some("body") => set_string(&mut event.body, map.next_value()?),
                         _ => {
                             map.next_value::<IgnoredAny>()?;
                         }
@@ -262,6 +274,8 @@ impl Store {
             user_agent: request.headers().get(header::USER_AGENT).cloned(),
             challenge: None,
             classified: AtomicBool::new(false),
+            pending: Mutex::new(Vec::new()),
+            body: Mutex::new(String::new()),
         }
     }
 
@@ -315,6 +329,8 @@ impl Store {
         };
         event.user_agent = truncate(&event.user_agent);
         event.detail = truncate(&event.detail);
+        event.status = 0;
+        event.body = String::new();
         event.id = 0;
         self.add(event.clone());
         Ok(event)
@@ -343,6 +359,8 @@ impl Store {
             action: "banned".into(),
             user_agent: String::new(),
             detail: truncate(reason),
+            status: 0,
+            body: String::new(),
         });
     }
 
@@ -372,6 +390,8 @@ impl Store {
             action: action.into(),
             user_agent: String::new(),
             detail: "stage=websocket".into(),
+            status: 0,
+            body: String::new(),
         });
     }
 
@@ -402,6 +422,8 @@ impl Store {
             action: action.into(),
             user_agent: user_agent.into(),
             detail: "stage=response-stream".into(),
+            status: 0,
+            body: String::new(),
         });
     }
 
@@ -417,6 +439,7 @@ impl Store {
         event.action = truncate(&event.action);
         event.user_agent = truncate(&event.user_agent);
         event.detail = truncate(&event.detail);
+        event.body = truncate_body(&event.body);
 
         let mut state = self.state.lock().expect("event store mutex poisoned");
         state.sequence += 1;
@@ -456,9 +479,40 @@ pub struct Audit<'a> {
     user_agent: Option<HeaderValue>,
     challenge: Option<&'a Challenge>,
     classified: AtomicBool,
+    /// Events wait here until the response status and the body sample are known.
+    pending: Mutex<Vec<Event>>,
+    body: Mutex<String>,
+}
+
+impl Drop for Audit<'_> {
+    fn drop(&mut self) {
+        self.finish(0);
+    }
 }
 
 impl<'a> Audit<'a> {
+    /// Keeps a redacted sample of the first request body window.
+    pub fn note_body(&self, window: &[u8]) {
+        let mut body = self.body.lock().unwrap_or_else(|e| e.into_inner());
+        if body.is_empty() && !window.is_empty() {
+            *body = redact_body(window);
+        }
+    }
+
+    /// Hands the events of this request to the store with the final status.
+    pub fn finish(&self, status: u16) {
+        let events = std::mem::take(&mut *self.pending.lock().unwrap_or_else(|e| e.into_inner()));
+        if events.is_empty() {
+            return;
+        }
+        let body = self.body.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        for mut event in events {
+            event.status = status;
+            event.body = body.clone();
+            self.store.add(event);
+        }
+    }
+
     pub fn client_ip(&self) -> IpAddr {
         self.ip
     }
@@ -535,7 +589,7 @@ impl<'a> Audit<'a> {
             .user_agent
             .as_ref()
             .map(|value| String::from_utf8_lossy(value.as_bytes()));
-        self.store.add(Event {
+        let event = Event {
             id: 0,
             time: OffsetDateTime::now_utc()
                 .format(&Rfc3339)
@@ -554,7 +608,13 @@ impl<'a> Audit<'a> {
             action: action.into(),
             user_agent: truncate(user_agent.as_deref().unwrap_or_default()),
             detail: truncate(&tagged),
-        });
+            status: 0,
+            body: String::new(),
+        };
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(event);
         ray
     }
 
@@ -675,6 +735,44 @@ fn escape_query_component(component: &[u8]) -> String {
     escaped
 }
 
+const BODY_BYTES: usize = 1024;
+
+fn truncate_body(field: &str) -> String {
+    if field.len() <= BODY_BYTES {
+        return field.to_owned();
+    }
+    let mut boundary = BODY_BYTES - 3;
+    while !field.is_char_boundary(boundary) {
+        boundary -= 1;
+    }
+    format!("{}...", &field[..boundary])
+}
+
+/// A short sample of a request body with secrets removed: values of
+/// password-like form and JSON fields, and every XML-RPC parameter value.
+fn redact_body(window: &[u8]) -> String {
+    use std::sync::OnceLock;
+    static FORM: OnceLock<regex::Regex> = OnceLock::new();
+    static JSON: OnceLock<regex::Regex> = OnceLock::new();
+    static XML: OnceLock<regex::Regex> = OnceLock::new();
+    let sample = &window[..window.len().min(BODY_BYTES * 4)];
+    let text = String::from_utf8_lossy(sample);
+    let form = FORM.get_or_init(|| {
+        regex::Regex::new(r"(?i)((?:^|&)[^=&]*(?:pass|pwd|secret|token|key|auth|cookie|session|otp|pin|card|cvv)[^=&]*=)[^&]*").unwrap()
+    });
+    let json = JSON.get_or_init(|| {
+        regex::Regex::new(r#"(?i)("[^"]*(?:pass|pwd|secret|token|key|auth|cookie|session|otp|pin|card|cvv)[^"]*"\s*:\s*)"(?:[^"\\]|\\.)*""#).unwrap()
+    });
+    let xml = XML.get_or_init(|| regex::Regex::new(r"(?is)(<value>)(.*?)(</value>)").unwrap());
+    let mut out = text.into_owned();
+    if out.contains("<methodCall") {
+        out = xml.replace_all(&out, "${1}[REDACTED]${3}").into_owned();
+    }
+    out = json.replace_all(&out, r#"${1}"[REDACTED]""#).into_owned();
+    out = form.replace_all(&out, "${1}[REDACTED]").into_owned();
+    truncate_body(&out)
+}
+
 fn truncate(field: &str) -> String {
     if field.len() <= FIELD_BYTES {
         return field.to_owned();
@@ -758,6 +856,18 @@ mod tests {
         assert_eq!(redacted_path(&malformed), "/x?[REDACTED]");
     }
 
+    #[test]
+    fn body_sample_hides_secrets() {
+        let form = redact_body(b"log=admin&pwd=hunter2&x=1");
+        assert_eq!(form, "log=admin&pwd=[REDACTED]&x=1");
+        let json = redact_body(br#"{"user":"a","password":"p\"q"}"#);
+        assert_eq!(json, r#"{"user":"a","password":"[REDACTED]"}"#);
+        let xml = redact_body(
+            b"<methodCall><methodName>wp.getUsersBlogs</methodName><params><param><value><string>bob</string></value></param></params></methodCall>",
+        );
+        assert!(xml.contains("wp.getUsersBlogs") && !xml.contains("bob"));
+    }
+
     #[tokio::test]
     async fn event_ring_keeps_recent_events_and_filters_by_ray_and_cursor() {
         let (store, _) = Store::open(None, None).await.unwrap();
@@ -767,6 +877,7 @@ mod tests {
             assert_eq!(audit.record("policy", "rule", "", "monitored", ""), None);
         }
         let ray = audit.record("policy", "rule", "", "blocked", "").unwrap();
+        audit.finish(403);
         let mut filter = Filter {
             limit: RING_SIZE + 1,
             ..Filter::default()

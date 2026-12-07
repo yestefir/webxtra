@@ -70,6 +70,20 @@ async fn pipeline(
     let read_deadline =
         (read_seconds > 0).then(|| tokio::time::Instant::now() + Duration::from_secs(read_seconds));
     let exchange = Exchange::identify(state, peer, &mut request).await?;
+    let result = stages(&exchange, state, request, read_deadline).await;
+    let status = match &result {
+        Ok(response) | Err(response) => response.status().as_u16(),
+    };
+    exchange.audit.finish(status);
+    result
+}
+
+async fn stages(
+    exchange: &Exchange<'_>,
+    state: &AppState,
+    mut request: Request<Body>,
+    read_deadline: Option<tokio::time::Instant>,
+) -> Stage<Response<Body>> {
     let (admitted, handshake, head_memory, permit) =
         exchange.admit(&mut request, read_deadline).await?;
     let site = exchange.site;

@@ -161,6 +161,7 @@ impl<'a> Exchange<'a> {
                 None
             };
             body_window_count += 1;
+            audit_ref.note_body(&bytes);
             let playbook = self.playbook_body(&bytes);
             async move {
                 let mut local = Ok(());

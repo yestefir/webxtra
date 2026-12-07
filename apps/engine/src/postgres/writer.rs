@@ -281,10 +281,10 @@ impl Database {
         let mut tx = self.pool.begin().await?;
         if !batch.is_empty() {
             sqlx::query(
-                "INSERT INTO waf_events (ts, site, ip, method, path, category, rule, severity, action, user_agent, detail)
-                 SELECT time, site, ip, method, path, category, rule, severity, action, user_agent, detail
+                "INSERT INTO waf_events (ts, site, ip, method, path, category, rule, severity, action, user_agent, detail, status, body)
+                 SELECT time, site, ip, method, path, category, rule, severity, action, user_agent, detail, status, body
                  FROM jsonb_to_recordset($1) AS e(time timestamptz, site text, ip text, method text, path text,
-                     category text, rule text, severity text, action text, user_agent text, detail text)",
+                     category text, rule text, severity text, action text, user_agent text, detail text, status int, body text)",
             )
             .bind(Json(batch))
             .execute(&mut *tx)
