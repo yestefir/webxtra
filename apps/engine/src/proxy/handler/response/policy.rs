@@ -129,7 +129,7 @@ impl<'a> Exchange<'a> {
                 "upstream response encoding cannot be inspected",
             );
         }
-        let inspect_response = response_inspection_enabled
+        let mut inspect_response = response_inspection_enabled
             && response_has_body
             && !encoded_response
             && response_inspectable(&headers);
@@ -182,16 +182,26 @@ impl<'a> Exchange<'a> {
         if inspect_response
             && declared_length.is_some_and(|length| length > response_inspection_limit as u64)
         {
-            return Err(blocked(
-                &audit,
+            if mode == Mode::Block {
+                return Err(blocked(
+                    &audit,
+                    "limit",
+                    "response-inspection-limit",
+                    error(
+                        StatusCode::BAD_GATEWAY,
+                        "upstream response exceeds inspection limit",
+                    ),
+                )
+                .await);
+            }
+            audit.record(
                 "limit",
                 "response-inspection-limit",
-                error(
-                    StatusCode::BAD_GATEWAY,
-                    "upstream response exceeds inspection limit",
-                ),
-            )
-            .await);
+                "medium",
+                "monitored",
+                "response exceeds the inspection limit and was forwarded uninspected",
+            );
+            inspect_response = false;
         }
         Ok(ResponsePlan {
             inspect_response,
