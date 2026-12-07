@@ -99,10 +99,12 @@ as Next.js is data: YAML rules and `.wxs` [playbooks](playbooks.md) kept in the
 folder per framework, each with a `protections.yaml` that lists the advisories
 it covers and the ones it does not.
 
-Rules apply to every site that loads them. There is no automatic framework
-detection and no per-site framework setting; a rule names the path, header or
-parameter that only that framework uses. Put framework playbooks in
-`playbooks_dir`.
+YAML rules apply to every site that loads them; a rule names the path, header
+or parameter that only that framework uses. Framework playbooks are different:
+the engine learns per site which framework runs and, where it can, its version,
+and runs a framework's playbooks only where they apply. A framework it has not
+yet decided about keeps its playbooks on. See [Frameworks](playbooks.md#frameworks).
+Put plain playbooks in `playbooks_dir` and framework folders in `frameworks_dir`.
 
 ### Updating rules
 
