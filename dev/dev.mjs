@@ -22,6 +22,7 @@ const ports = { waf: 8080 + offset, api: 9090 + offset, dummy: 3100 + offset, co
 const exe = process.platform === 'win32' ? '.exe' : ''
 // Set CARGO_TARGET_DIR to build somewhere other than apps/engine/target.
 const targetDir = process.env.CARGO_TARGET_DIR || join(engine, 'target')
+const wafBinary = join(targetDir, 'debug', `waf${exe}`)
 
 mkdirSync(state, { recursive: true })
 const keyFile = join(state, 'keys.json')
@@ -39,6 +40,12 @@ const keys = JSON.parse(readFileSync(keyFile, 'utf8'))
 console.log('Building the WAF (first build takes a few minutes)...')
 const build = spawnSync('cargo build --locked --bin waf', { cwd: engine, stdio: 'inherit', shell: true })
 if (build.status !== 0) process.exit(build.status ?? 1)
+const install = spawnSync(
+  wafBinary,
+  ['--update-rules', join(state, 'rules'), '--from', join(engine, 'rules-bundle')],
+  { stdio: 'inherit' },
+)
+if (install.status !== 0) process.exit(install.status ?? 1)
 if (withConsole && !existsSync(join(consoleDir, 'node_modules'))) {
   console.log('Installing console dependencies...')
   if (spawnSync('npm ci', { cwd: consoleDir, stdio: 'inherit', shell: true }).status !== 0) process.exit(1)
@@ -80,7 +87,7 @@ process.on('SIGINT', () => stop())
 process.on('SIGTERM', () => stop())
 
 run('dummy site', process.execPath, [join(here, 'dummy-site', 'server.mjs')], { env })
-run('waf', join(targetDir, 'debug', `waf${exe}`), [join(here, 'waf.yml')], { cwd: state, env })
+run('waf', wafBinary, [join(here, 'waf.yml')], { cwd: state, env })
 if (withConsole) run('console', `npm run dev -- --port ${ports.console}`, [], { cwd: consoleDir, env, shell: true })
 
 console.log(`

@@ -1,16 +1,18 @@
 use super::*;
 
 fn default_rule_set() -> RuleSet {
-    let files = vec![
-        (
-            PathBuf::from("request.yaml"),
-            include_bytes!("../../rules/request.yaml").to_vec(),
-        ),
-        (
-            PathBuf::from("response.yaml"),
-            include_bytes!("../../rules/response.yaml").to_vec(),
-        ),
-    ];
+    #[derive(Deserialize)]
+    struct Bundle {
+        files: std::collections::BTreeMap<String, String>,
+    }
+
+    let bundle: Bundle =
+        serde_json::from_slice(include_bytes!("../../rules-bundle/bundle.json")).unwrap();
+    let files = bundle
+        .files
+        .into_iter()
+        .map(|(name, yaml)| (PathBuf::from(name), yaml.into_bytes()))
+        .collect::<Vec<_>>();
     let mut rules = RuleSet::default();
     rules.extend(&files, &mut HashMap::new(), false).unwrap();
     rules
@@ -51,6 +53,54 @@ fn default_rules_accept_opaque_signatures_in_login_requests() {
             .request_body_window(body.as_bytes(), "application/json", &scope)
             .is_none()
     );
+}
+
+#[test]
+fn request_detector_is_loaded_from_policy_and_preserved_in_snapshots() {
+    let source = r#"
+version: 1
+kind: request
+patterns:
+  - name: literal-sql-marker
+    category: sql_injection
+    detector: regex
+    targets: [body]
+    pattern: health_check_marker
+  - name: external-sql-detector
+    category: custom
+    detector: libinjection
+    targets: [body]
+    pattern: external_sql_marker
+"#;
+    let mut rules = RuleSet::default();
+    rules
+        .extend(
+            &[(PathBuf::from("custom.yaml"), source.as_bytes().to_vec())],
+            &mut HashMap::new(),
+            false,
+        )
+        .unwrap();
+    let snapshot = serde_json::to_vec(&rules.patterns()).unwrap();
+    let restored = RuleSet::from_patterns(serde_json::from_slice(&snapshot).unwrap()).unwrap();
+    let categories = HashMap::new();
+    let scope = Scope::new(&categories, &[], &Method::POST, "/");
+
+    for rules in [rules, restored] {
+        assert_eq!(
+            rules
+                .request_body(b"SELECT 1 FROM health_checks", "text/plain", &scope)
+                .unwrap()
+                .name,
+            "external-sql-detector"
+        );
+        assert_eq!(
+            rules
+                .request_body(b"health_check_marker", "text/plain", &scope)
+                .unwrap()
+                .name,
+            "literal-sql-marker"
+        );
+    }
 }
 
 #[test]

@@ -68,6 +68,7 @@ Requirements: a current stable Rust toolchain.
 git submodule update --init
 cd apps/engine
 cp waf.yml.example waf.yml
+cargo run --locked -- --update-rules rules --from rules-bundle
 cargo run --locked -- --check waf.yml      # validate settings and rules
 cargo run --locked --release -- waf.yml    # start the WAF
 ```

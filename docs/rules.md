@@ -1,8 +1,9 @@
 # Rules
 
-Rules are YAML files in `rules_dir`. The defaults live in
-[`apps/engine/rules`](../apps/engine/rules) and are copied to `/opt/waf/rules`
-in the container image:
+Rules are YAML files in `rules_dir`. Edit the rule sources in
+[`webxtra-rules/rules/commons`](https://github.com/yestefir/webxtra-rules/tree/main/rules/commons).
+The container verifies the pinned, signed rules release during its build and
+installs it at `/opt/waf/rules`. The installed common files are:
 
 | File | `kind` | Applies to |
 |---|---|---|
@@ -29,6 +30,7 @@ patterns:
 |---|---|
 | `name` | Unique rule name, reported in events |
 | `category` | Category used for toggles and exclusions |
+| `detector` | Optional request detector. `regex` uses the pattern alone. `libinjection`, `xss_entities`, and `ssrf_urls` also run the named engine detector. Legacy rules without this field retain their category defaults. |
 | `severity` | Free text such as `low`, `medium`, `high` or `critical` |
 | `description` | Optional description of what the rule detects |
 | `targets` | Request rules: `path`, `query`, `headers`, `body`. Response rules: `body`, `headers`. Omitted means all |

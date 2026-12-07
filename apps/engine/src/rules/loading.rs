@@ -186,6 +186,9 @@ impl RuleSet {
             if !matches!(severity.as_str(), "low" | "medium" | "high" | "critical") {
                 return Err(error(format!("unsupported severity {severity:?}")).into());
             }
+            if kind != Kind::Request && pattern.detector.is_some() {
+                return Err(error("detector is only allowed in request rules".into()).into());
+            }
             let source_pattern = pattern.pattern.clone();
             let translated_pattern = go_regex_pattern(&source_pattern);
             let mut parser = ParserBuilder::new();
@@ -265,6 +268,7 @@ impl RuleSet {
                 targets_present,
                 min_status: pattern.min_status as u16,
                 description: pattern.description,
+                detector: pattern.detector,
             };
             match kind {
                 Kind::Request => {
@@ -321,6 +325,7 @@ impl RuleSet {
                     }),
                     severity: Some(rule.severity.clone()),
                     description: Some(rule.description.clone().unwrap_or_default()),
+                    detector: rule.detector,
                     min_status: i64::from(rule.min_status),
                 })
                 .collect::<Vec<_>>()

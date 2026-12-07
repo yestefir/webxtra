@@ -10,12 +10,16 @@ the engine locally or with Docker.
 
 ```sh
 cp waf.yml.example waf.yml
+cargo run --locked -- --update-rules rules --from rules-bundle
 cargo run --locked -- --check waf.yml      # validate settings and rules
 cargo run --locked --release -- waf.yml    # start
 ```
 
-`Dockerfile` builds the container image. It contains the binary and the default
-rules in `/opt/waf/rules`. The challenge and maintenance pages in `pages/` are
+`Dockerfile` builds the container image and verifies the pinned signed rules
+bundle before installing it in `/opt/waf/rules`. Update `rules-bundle/bundle.json`
+and `rules-bundle/bundle.json.sig` together from a
+[webxtra-rules release](https://github.com/yestefir/webxtra-rules/releases).
+The challenge and maintenance pages in `pages/` are
 compiled into the binary and also copied to `/opt/waf/pages`.
 Site-specific topology and service configuration belong to the deployment.
 
@@ -25,7 +29,7 @@ Site-specific topology and service configuration belong to the deployment.
 |---|---|
 | `src/` | Proxy, inspection, policies, management API and module runtime |
 | `src/bin/` | `waf-core` supervisor and standalone modules |
-| `rules/` | Default request, response and User-Agent rules |
+| `rules-bundle/` | Signed release artifacts from webxtra-rules |
 | `pages/` | Built-in challenge and maintenance pages |
 | `modules/`, `config/` | Module manifests and configuration templates |
 | `tests/` | Integration tests and the acceptance Compose setup |

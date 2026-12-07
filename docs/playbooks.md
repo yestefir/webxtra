@@ -5,27 +5,26 @@ carries it out: as ordered **stages**. Webxtra follows every visitor through
 the stages and acts when the attack advances, not only when a single request
 looks bad.
 
-Playbooks are written in the `.wxs` language and live in the directory named by
-`playbooks_dir` in the configuration. Without that setting the feature is off.
+Playbooks are written in the `.wxs` language. Configure `playbooks_dir` for a
+directory of standalone playbooks or `frameworks_dir` for framework policies.
 
 ```yaml
 playbooks_dir: playbooks   # every *.wxs file in it, sub-folders included
-frameworks_dir: rules      # framework folders, see below
+frameworks_dir: rules/frameworks
 ```
 
 The directory is reloaded every `rule_reload_interval_seconds`. A script with
 an error is reported in the log and the playbooks already loaded stay in use.
 A visitor's progress survives a reload for every playbook whose stage names and
-`after` links did not change. The scripts are
-the framework playbooks in the
-[webxtra-rules](https://github.com/yestefir/webxtra-rules) repository
-(`rules/<framework>/playbooks/`); the engine ships none.
+`after` links did not change. The sources live in the
+[webxtra-rules](https://github.com/yestefir/webxtra-rules) repository. Its build
+places the common credential-abuse playbooks in their framework's directory.
 
 ## Frameworks
 
-`frameworks_dir` points at the `rules/` folder of
-[webxtra-rules](https://github.com/yestefir/webxtra-rules). Each framework in
-it is a folder:
+`frameworks_dir` points at the `frameworks/` directory installed with a
+signed rules release or produced by `scripts/rule_sources.py`. Each framework
+has its own folder:
 
 ```
 nextjs/
@@ -36,9 +35,8 @@ nextjs/
     hardening/development_endpoint.wxs checks that belong to no advisory
 ```
 
-A folder without `info/info.yml` is ignored, so `rules/general/` can sit in the
-same directory. The playbooks of a framework are loaded like any other and
-carry the framework and the folder name. The engine learns, per site, from the
+A folder without `info/info.yml` is ignored. Framework playbooks carry the
+framework and the folder name. The engine learns, per site, from the
 requests it receives and the responses its upstream sends:
 
 - **Detection.** `detect.signals` in `info.yml` look at the request path

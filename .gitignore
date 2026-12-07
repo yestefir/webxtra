@@ -2,6 +2,7 @@
 /.env
 /data/
 /apps/engine/target/
+/apps/engine/rules/
 /apps/engine/waf.yml
 /apps/engine/core.yml
 /apps/engine/modules/*/config.yml
