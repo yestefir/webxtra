@@ -469,3 +469,34 @@ detect:
         fs::remove_dir_all(&root).unwrap();
     }
 }
+
+#[cfg(test)]
+mod real_bundle {
+    use ring::{
+        rand::SystemRandom,
+        signature::{Ed25519KeyPair, KeyPair},
+    };
+
+    /// With WXS_BUNDLE (a bundle.json) and WXS_INSTALL_DIR set, signs the
+    /// bundle with a throwaway key and installs it like a release.
+    #[test]
+    fn installs_a_real_bundle() {
+        let (Ok(bundle), Ok(dir)) = (
+            std::env::var("WXS_BUNDLE"),
+            std::env::var("WXS_INSTALL_DIR"),
+        ) else {
+            return;
+        };
+        let data = std::fs::read(bundle).unwrap();
+        let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+        let key = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+        let version = super::install(
+            std::path::Path::new(&dir),
+            &data,
+            key.sign(&data).as_ref(),
+            key.public_key().as_ref(),
+        )
+        .unwrap();
+        assert_eq!(version, Some(7));
+    }
+}
