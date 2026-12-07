@@ -42,15 +42,20 @@ carry the framework and the folder name. The engine learns, per site, from the
 requests it receives and the responses its upstream sends:
 
 - **Detection.** `detect.signals` in `info.yml` look at the request path
-  (`request_path`), request headers (`request_header`) or response headers
-  (`response_header`) with `prefix`, `equals`, `exists` or `match` (a regular
-  expression). The framework counts as detected when `threshold` signals have
-  fired. `response_body` signals are accepted but not read yet.
+  (`request_path`), request headers (`request_header`), response headers
+  (`response_header`) or the start of a response body (`response_body`) with
+  `prefix`, `equals`, `exists` or `match` (a regular expression). The framework
+  counts as detected when `threshold` signals have fired. A body signal reads
+  the first 64 KiB of an uncompressed `text/html` response, or, with
+  `path_prefix`, of an HTML or JavaScript response to a request under that
+  path. Bodies are read as they pass to the client and only while the signal
+  can still teach something: a site whose version is known is not read again.
 - **Absence.** After 500 HTML pages without a signal a site counts as not
   running the framework, and its playbooks are left out there. A signal that
   fires later brings them back.
 - **Version.** `version.sources` are signals whose `match` has one capture
-  group holding the version, for example `Next\.js ([0-9.]+)`. When the
+  group holding the version, for example `Next\.js ([0-9.]+)`; they may read
+  a response body too. When the
   version is known, the playbook of a CVE or advisory folder runs only if the
   version is inside a range of that advisory in `advisories.json`. A playbook
   in a folder with no advisory (`hardening/`) always runs.

@@ -149,6 +149,33 @@ impl<'a> Exchange<'a> {
             rules,
             method,
         );
+        // Body signals read the start of an HTML or JavaScript response that
+        // reaches the client as plain text.
+        let mut tap = state.frameworks.as_ref().and_then(|frameworks| {
+            let kind = headers
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())?
+                .to_ascii_lowercase();
+            let html = kind.trim_start().starts_with("text/html");
+            let script = kind.contains("javascript") || kind.contains("ecmascript");
+            let plain = headers
+                .get(http::header::CONTENT_ENCODING)
+                .is_none_or(|value| value.as_bytes().eq_ignore_ascii_case(b"identity"));
+            if !(status.is_success() && plain && (html || script)) || is_head {
+                return None;
+            }
+            waf::frameworks::BodyTap::new(
+                frameworks,
+                &site.site.name,
+                admitted.target_uri.path(),
+                html,
+            )
+        });
+        let response_stream = response_stream.inspect(move |item| {
+            if let (Some(tap), Ok(chunk)) = (tap.as_mut(), item) {
+                tap.feed(chunk);
+            }
+        });
         let mut out = Response::new(Body::from_stream(response_stream));
         *out.status_mut() = status;
         strip_hop_headers(&mut headers);

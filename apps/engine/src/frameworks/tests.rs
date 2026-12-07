@@ -24,6 +24,7 @@ detect:
 version:
   sources:
     - {in: response_header, name: x-powered-by, match: 'Demo ([0-9][0-9.]*)'}
+    - {in: response_body, path_prefix: /_demo/, match: 'window\.demo=\{version:"([0-9][0-9.]*)"'}
 "#;
 
 const ADVISORIES: &str = r#"{"package":"demo","advisories":[
@@ -226,4 +227,26 @@ fn the_snapshot_reports_status_and_version_per_site() {
     assert_eq!(status(1), ("unknown", &None));
     assert_eq!(status(2), ("detected", &Some("2.5.0".to_owned())));
     assert_eq!(registry.framework_names(), ["demo"]);
+}
+
+#[test]
+fn a_script_body_gives_the_version_and_is_read_only_while_needed() {
+    let root = tree("body");
+    let (registry, runtime) = runtime(&root);
+    let path = "/_demo/chunk.js";
+    // Pages are not read for a script signal; the script path is.
+    assert!(!registry.wants_body("s", "/index", true));
+    assert!(registry.wants_body("s", path, false));
+    let mut tap = BodyTap::new(&registry, "s", path, false).expect("wanted");
+    tap.feed(b"var a=1;window.demo={vers");
+    assert_eq!(registry.snapshot().len(), 0, "nothing read yet");
+    tap.feed(b"ion:\"2.5.0\",x:1}");
+    let report = registry.snapshot();
+    assert_eq!(report[0].frameworks[0].version.as_deref(), Some("2.5.0"));
+    // Once the version is known the body is no longer worth reading.
+    assert!(!registry.wants_body("s", path, false));
+    assert!(BodyTap::new(&registry, "s", path, false).is_none());
+    assert!(registry.wants_body("other", path, false), "per site");
+    // A version read from a body filters playbooks like one from a header.
+    assert!(!names(&registry, "s", &runtime).contains(&"demo_cve".to_owned()));
 }

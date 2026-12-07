@@ -179,6 +179,8 @@ struct SignalFile {
     exists: Option<bool>,
     #[serde(rename = "match")]
     pattern: Option<String>,
+    /// For `response_body`: only responses to requests under this path.
+    path_prefix: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -213,7 +215,7 @@ enum Place {
     RequestPath,
     RequestHeader,
     ResponseHeader,
-    /// Named in info.yml, not read by the engine yet.
+    /// The first `BODY_BYTES` of an HTML or JavaScript response.
     ResponseBody,
 }
 
@@ -233,6 +235,8 @@ struct Signal {
     test: Test,
     /// Stable across reloads, so what a site has learned survives them.
     key: String,
+    /// A body signal's request path prefix; empty means HTML pages only.
+    path_prefix: String,
 }
 
 impl Signal {
@@ -275,6 +279,7 @@ impl Signal {
             key: format!("{}:{name}:{kind}:{text}", file.place),
             name,
             test,
+            path_prefix: file.path_prefix.clone().unwrap_or_default(),
         })
     }
 
@@ -286,6 +291,16 @@ impl Signal {
             Test::Equals(equals) => value == equals,
             Test::Pattern(pattern) => pattern.is_match(value),
         }
+    }
+
+    /// Whether a response to `path` is one this body signal reads.
+    fn reads_body_of(&self, path: &str, html: bool) -> bool {
+        self.place == Place::ResponseBody
+            && if self.path_prefix.is_empty() {
+                html
+            } else {
+                path.starts_with(&self.path_prefix)
+            }
     }
 
     /// The first capture group, for a version source.
@@ -513,6 +528,49 @@ pub struct Registry {
     sites: Mutex<HashMap<String, SiteState>>,
 }
 
+/// How much of a response body is read for body signals.
+pub const BODY_BYTES: usize = 64 * 1024;
+
+/// Collects the start of a response body as it streams to the client.
+pub struct BodyTap {
+    registry: Arc<Registry>,
+    site: String,
+    path: String,
+    html: bool,
+    buffer: Vec<u8>,
+    done: bool,
+}
+
+impl BodyTap {
+    /// `None` unless the body of this response is worth reading.
+    pub fn new(registry: &Arc<Registry>, site: &str, path: &str, html: bool) -> Option<Self> {
+        registry.wants_body(site, path, html).then(|| Self {
+            registry: registry.clone(),
+            site: site.to_owned(),
+            path: path.to_owned(),
+            html,
+            buffer: Vec::new(),
+            done: false,
+        })
+    }
+
+    /// Adds a chunk; reads the text once it is enough or has settled the
+    /// question.
+    pub fn feed(&mut self, chunk: &[u8]) {
+        if self.done {
+            return;
+        }
+        let room = BODY_BYTES - self.buffer.len();
+        self.buffer
+            .extend_from_slice(&chunk[..chunk.len().min(room)]);
+        let text = String::from_utf8_lossy(&self.buffer);
+        self.registry
+            .observe_body(&self.site, &self.path, self.html, &text);
+        self.done = self.buffer.len() >= BODY_BYTES
+            || !self.registry.wants_body(&self.site, &self.path, self.html);
+    }
+}
+
 /// One site's learned state, as the admin API shows it.
 #[derive(Debug, serde::Serialize)]
 pub struct SiteReport {
@@ -623,6 +681,43 @@ impl Registry {
                     Place::RequestHeader => info.headers.get(&signal.name).map(String::as_str),
                     _ => None,
                 };
+                finding(framework, value)
+            })
+            .collect();
+        self.record(site, findings, false);
+    }
+
+    /// Whether the body of a response to `path` can still teach something:
+    /// some framework has a body signal for it and has not been settled.
+    pub fn wants_body(&self, site: &str, path: &str, html: bool) -> bool {
+        let catalog = self.catalog.load();
+        let sites = self.lock();
+        catalog.frameworks.iter().any(|framework| {
+            let learned = sites.get(site).and_then(|state| state.get(&framework.name));
+            let detected = learned.is_some_and(|l| l.hits.len() >= framework.threshold);
+            let versioned = learned.is_some_and(|l| l.version.is_some());
+            let signal = !detected
+                && framework
+                    .signals
+                    .iter()
+                    .any(|signal| signal.reads_body_of(path, html));
+            let source = !versioned
+                && framework
+                    .sources
+                    .iter()
+                    .any(|source| source.reads_body_of(path, html));
+            signal || source
+        })
+    }
+
+    /// Reads the start of a response body (`html` as for `wants_body`).
+    pub fn observe_body(&self, site: &str, path: &str, html: bool, text: &str) {
+        let catalog = self.catalog.load();
+        let findings: Vec<Finding> = catalog
+            .frameworks
+            .iter()
+            .filter_map(|framework| {
+                let value = |signal: &Signal| signal.reads_body_of(path, html).then_some(text);
                 finding(framework, value)
             })
             .collect();
