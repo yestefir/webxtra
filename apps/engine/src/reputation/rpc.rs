@@ -560,7 +560,7 @@ impl Service {
             result = self.refresh() => result,
         };
         if let Err(status) = refresh_result {
-            tracing::warn!(%status, "reputation: aktif banlar yüklenemedi");
+            tracing::warn!(%status, "reputation: failed to load active bans");
         }
         if self.policy.auto_ban {
             let scan_result = tokio::select! {
@@ -569,7 +569,7 @@ impl Service {
                 result = self.scan(&cancel) => result,
             };
             if let Err(status) = scan_result {
-                tracing::warn!(%status, "reputation: aday taraması başarısız");
+                tracing::warn!(%status, "reputation: candidate scan failed");
             }
         }
         let now = tokio::time::Instant::now();
@@ -583,12 +583,12 @@ impl Service {
                 () = cancel.cancelled() => return,
                 _ = refresh.tick() => {
                     if let Err(status) = self.refresh().await {
-                        tracing::warn!(%status, "reputation: aktif banlar yüklenemedi");
+                        tracing::warn!(%status, "reputation: failed to load active bans");
                     }
                 }
                 _ = scan.tick(), if self.policy.auto_ban => {
                     if let Err(status) = self.scan(&cancel).await {
-                        tracing::warn!(%status, "reputation: aday taraması başarısız");
+                        tracing::warn!(%status, "reputation: candidate scan failed");
                     }
                 }
             }

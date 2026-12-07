@@ -2,17 +2,19 @@
 import { computed, ref } from 'vue'
 import { ArrowLeft, Trash2 } from '@lucide/vue'
 
+const { t } = useConsoleLocale()
+
 type Site = Record<string, any>
 const props = defineProps<{ site: Site; state: Record<string, any> | null; published: boolean; canDelete: boolean }>()
 const emit = defineEmits<{ touch: []; back: []; remove: []; pages: [state: any]; switched: [] }>()
 
 const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
 const tabs = [
-  { id: 'general', label: 'Genel' },
-  { id: 'tls', label: 'SSL/TLS' },
-  { id: 'protection', label: 'Koruma' },
-  { id: 'pages', label: 'Sayfalar' },
-  { id: 'advanced', label: 'Gelişmiş' },
+  { id: 'general' },
+  { id: 'tls' },
+  { id: 'protection' },
+  { id: 'pages' },
+  { id: 'advanced' },
 ] as const
 const tab = ref<(typeof tabs)[number]['id']>('general')
 
@@ -40,27 +42,27 @@ const pageHosts = computed(() => (props.site.hosts?.length ? [...props.site.host
 <template>
   <section class="settings">
     <div class="head">
-      <button class="text-button" @click="emit('back')"><ArrowLeft :size="15" /> Siteler</button>
-      <h3>{{ site.name || 'Yeni site' }}</h3>
+      <button class="text-button" @click="emit('back')"><ArrowLeft :size="15" /> {{ t('sites') }}</button>
+      <h3>{{ site.name || t('newSite') }}</h3>
     </div>
 
     <div class="tabs">
-      <button v-for="item in tabs" :key="item.id" :class="{ active: tab === item.id }" @click="tab = item.id">{{ item.label }}</button>
+      <button v-for="item in tabs" :key="item.id" :class="{ active: tab === item.id }" @click="tab = item.id">{{ item.id === 'tls' ? 'SSL/TLS' : t(item.id) }}</button>
     </div>
 
     <div v-show="tab === 'general'" class="form">
-      <label>Ad<input :value="site.name" placeholder="shop" @input="text('name', $event)" /></label>
-      <label>Dinleme adresi<input :value="site.listen" placeholder="0.0.0.0:8080" @input="text('listen', $event)" /></label>
-      <label class="wide">Host adları (virgülle ayırın)
+      <label>{{ t('name') }}<input :value="site.name" placeholder="shop" @input="text('name', $event)" /></label>
+      <label>{{ t('listenAddress') }}<input :value="site.listen" placeholder="0.0.0.0:8080" @input="text('listen', $event)" /></label>
+      <label class="wide">{{ t('hostNamesFormat') }}
         <input :value="list(site.hosts)" placeholder="shop.example.com, www.example.com" @input="set('hosts', split(($event.target as HTMLInputElement).value))" />
-        <small>Boş bırakırsanız site, başka bir siteye ait olmayan tüm istekleri alır.</small>
+        <small>{{ t('defaultSiteHint') }}</small>
       </label>
-      <label class="wide">Upstream (uygulamanız)<input :value="site.upstream" placeholder="http://127.0.0.1:3000" @input="text('upstream', $event)" /></label>
-      <label>Çalışma modu
+      <label class="wide">{{ t('upstreamApp') }}<input :value="site.upstream" placeholder="http://127.0.0.1:3000" @input="text('upstream', $event)" /></label>
+      <label>{{ t('operatingMode') }}
         <select :value="site.mode ?? ''" @change="optional('mode', $event)">
-          <option value="">Genel ayar</option>
-          <option value="block">Engelle</option>
-          <option value="monitor">Yalnızca izle</option>
+          <option value="">{{ t('globalDefault') }}</option>
+          <option value="block">{{ t('block') }}</option>
+          <option value="monitor">{{ t('monitorOnly') }}</option>
         </select>
       </label>
     </div>
@@ -69,40 +71,40 @@ const pageHosts = computed(() => (props.site.hosts?.length ? [...props.site.host
 
     <div v-show="tab === 'protection'" class="stack">
       <div>
-        <h4>Anlık anahtarlar</h4>
-        <p class="sub">Taslak ve yayın beklemeden hemen uygulanır.</p>
-        <p v-if="!published" class="sub">Bu site henüz yayınlanmadı; anahtarlar yayınlandıktan sonra kullanılabilir.</p>
+        <h4>{{ t('liveSwitches') }}</h4>
+        <p class="sub">{{ t('liveSwitchesHint') }}</p>
+        <p v-if="!published" class="sub">{{ t('publishSiteToSwitch') }}</p>
         <SiteSwitches v-else :site="site.name" @changed="emit('switched')" />
       </div>
       <div class="form">
-        <h4 class="wide">İstek kuralları <small>taslağa kaydedilir</small></h4>
+        <h4 class="wide">{{ t('requestRules') }} <small>{{ t('savedToDraft') }}</small></h4>
         <fieldset class="wide">
-          <legend>İzinli yöntemler</legend>
+          <legend>{{ t('allowedMethods') }}</legend>
           <label v-for="method in methods" :key="method" class="check">
             <input type="checkbox" :checked="site.allowed_methods.includes(method)" @change="toggleMethod(method, ($event.target as HTMLInputElement).checked)" /> {{ method }}
           </label>
         </fieldset>
-        <label class="wide">İzinli yollar (her satıra bir düzenli ifade, boşsa hepsi)
+        <label class="wide">{{ t('allowedPaths') }}
           <textarea rows="3" :value="lines(site.allowed_paths)" placeholder="^/api/&#10;^/status$" @input="set('allowed_paths', splitLines(($event.target as HTMLTextAreaElement).value))"></textarea>
         </label>
-        <label>Eşzamanlı istek sınırı<input type="number" min="1" :value="site.max_concurrent_requests ?? ''" placeholder="genel" @input="number('max_concurrent_requests', $event)" /></label>
-        <label>En çok gövde (bayt)<input type="number" min="1" :value="site.max_body_bytes ?? ''" placeholder="genel" @input="number('max_body_bytes', $event)" /></label>
-        <label>En çok yükleme (bayt)<input type="number" min="1" :value="site.max_upload_bytes ?? ''" placeholder="genel" @input="number('max_upload_bytes', $event)" /></label>
+        <label>{{ t('concurrencyLimit') }}<input type="number" min="1" :value="site.max_concurrent_requests ?? ''" :placeholder="t('globalPlaceholder')" @input="number('max_concurrent_requests', $event)" /></label>
+        <label>{{ t('maxBody') }}<input type="number" min="1" :value="site.max_body_bytes ?? ''" :placeholder="t('globalPlaceholder')" @input="number('max_body_bytes', $event)" /></label>
+        <label>{{ t('maxUpload') }}<input type="number" min="1" :value="site.max_upload_bytes ?? ''" :placeholder="t('globalPlaceholder')" @input="number('max_upload_bytes', $event)" /></label>
       </div>
     </div>
 
     <div v-show="tab === 'pages'">
-      <p v-if="!site.hosts?.length" class="sub">Bu sitenin host adı yok; sayfalar <code>_default</code> dizininde tutulur.</p>
+      <p v-if="!site.hosts?.length" class="sub">{{ t('defaultPages', { directory: '_default' }) }}</p>
       <PagesPanel :state="state as any" :hosts="pageHosts" restrict @update="emit('pages', $event)" />
     </div>
 
     <div v-show="tab === 'advanced'" class="form">
-      <label class="wide">WebSocket upstream (isteğe bağlı)
+      <label class="wide">{{ t('websocketUpstream') }}
         <input :value="site.ws_upstream ?? ''" placeholder="http://127.0.0.1:3001" @input="optional('ws_upstream', $event)" />
       </label>
       <div class="wide danger">
-        <div><b>Siteyi sil</b><span class="sub">Taslağa yazılır; yayınlayınca site kaldırılır.</span></div>
-        <button class="danger-button" :disabled="!canDelete" :title="canDelete ? '' : 'En az bir site gerekli'" @click="emit('remove')"><Trash2 :size="15" /> Siteyi sil</button>
+        <div><b>{{ t('deleteSite') }}</b><span class="sub">{{ t('deleteSiteHint') }}</span></div>
+        <button class="danger-button" :disabled="!canDelete" :title="canDelete ? '' : t('requireSite')" @click="emit('remove')"><Trash2 :size="15" /> {{ t('deleteSite') }}</button>
       </div>
     </div>
   </section>

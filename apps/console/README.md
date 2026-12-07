@@ -4,8 +4,17 @@
   <img src="public/brand/webxtra.svg" alt="Webxtra WAF" width="360">
 </p>
 
-Server-rendered management UI built with Vue 3 and Nuxt. The interface is
-currently in Turkish.
+Server-rendered management UI built with Vue 3 and Nuxt.
+
+## Console language
+
+The language selector on the sign-in page and dashboard switches between
+English and Turkish. English is the default. The console remembers the
+selection in the browser and uses it for navigation, forms, and date and number
+formats. Management API diagnostics are in English.
+
+Console translations live in [`app/locales`](app/locales). Add the same English
+message key to `en.json` and `tr.json` when introducing interface text.
 
 ## Run with the WAF
 
@@ -41,6 +50,6 @@ npm run preview
   reachable on the private container network only; non-loopback management
   listeners require TLS.
 
-The settings page is read-only until versioned settings endpoints exist.
+Use [Sites](../../docs/site-settings.md) to manage site drafts and publish changes. Global WAF settings live in the configuration file.
 
 Webxtra uses a geometric W and X mark in the console and favicon.

@@ -7,8 +7,7 @@ when `tls.enabled`). Every request must be [signed](README.md#authentication).
 
 - Responses are JSON (`/metrics` is Prometheus text) with
   `Cache-Control: no-store`.
-- Errors have the form `{"error": "<message>"}`. Some messages are currently in
-  Turkish; they are quoted here as the API returns them.
+- Errors use the format `{"error": "<message>"}` with an English message.
 - Paths containing `%`, `//`, `.` or `..` segments, or a trailing slash, get
   `400 invalid path`.
 - Request bodies are JSON. Unknown fields are rejected.
@@ -340,7 +339,7 @@ to reload or roll back rules.
 
 ## Bans
 
-Requires reputation (PostgreSQL); otherwise `503 reputation kapalı`
+Requires reputation (PostgreSQL); otherwise `503 Reputation is disabled`
 ("reputation disabled").
 
 ### `GET /v1/bans`
@@ -378,8 +377,8 @@ Requires reputation (PostgreSQL); otherwise `503 reputation kapalı`
 | Error message | Meaning |
 |---|---|
 | `ip gerekli` | Missing `ip`, invalid JSON or unknown field |
-| `geçerli bir IP adresi gerekli` | Not a valid address |
-| `süre 0 ile 8760 saat arasında olmalı` | `hours` out of range |
+| `A valid IP address is required` | Not a valid address |
+| `Duration must be between 0 and 8760 hours` | `hours` out of range |
 
 ### `DELETE /v1/bans?ip=<address>`
 
@@ -391,7 +390,7 @@ The answer is the same when the address was not banned.
 
 ## Challenge
 
-Statistics and site endpoints answer `503 challenge yapılandırılmamış`
+Statistics and site endpoints answer `503 Challenge is not configured`
 ("challenge not configured") when the challenge is disabled.
 
 ### `GET /v1/challenge`

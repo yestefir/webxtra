@@ -5,7 +5,7 @@ pub(super) async fn challenge_status(State(state): State<AdminState>) -> Respons
         Some(challenge) => private_json(challenge.stats()),
         None => api_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "challenge yapılandırılmamış",
+            "Challenge is not configured",
         ),
     }
 }
@@ -30,7 +30,7 @@ pub(super) async fn challenge_sites(
     let Some(challenge) = &state.challenge else {
         return api_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "challenge yapılandırılmamış",
+            "Challenge is not configured",
         );
     };
     let sites: Vec<_> = url::form_urlencoded::parse(query.as_deref().unwrap_or("").as_bytes())
@@ -57,7 +57,7 @@ pub(super) async fn set_challenge_site(
     let Some(challenge) = &state.challenge else {
         return api_error(
             StatusCode::SERVICE_UNAVAILABLE,
-            "challenge yapılandırılmamış",
+            "Challenge is not configured",
         );
     };
     let invalid = || {
@@ -225,7 +225,7 @@ pub(super) fn public_address(text: &str) -> Option<IpAddr> {
 
 pub(super) async fn list_bans(State(state): State<AdminState>) -> Response {
     let Some(store) = &state.reputation else {
-        return api_error(StatusCode::SERVICE_UNAVAILABLE, "reputation kapalı");
+        return api_error(StatusCode::SERVICE_UNAVAILABLE, "Reputation is disabled");
     };
     match store.list().await {
         Some(bans) => private_json(bans),
@@ -235,7 +235,7 @@ pub(super) async fn list_bans(State(state): State<AdminState>) -> Response {
 
 pub(super) async fn add_ban(State(state): State<AdminState>, request: Request) -> Response {
     let Some(store) = &state.reputation else {
-        return api_error(StatusCode::SERVICE_UNAVAILABLE, "reputation kapalı");
+        return api_error(StatusCode::SERVICE_UNAVAILABLE, "Reputation is disabled");
     };
     let body: Bytes = match bounded_body(request, 64 * 1024, state.request_body_timeout).await {
         Ok(body) => body,
@@ -248,12 +248,12 @@ pub(super) async fn add_ban(State(state): State<AdminState>, request: Request) -
         return api_error(StatusCode::BAD_REQUEST, "ip gerekli");
     }
     let Ok(ip) = ban.ip.trim().parse::<IpAddr>() else {
-        return api_error(StatusCode::BAD_REQUEST, "geçerli bir IP adresi gerekli");
+        return api_error(StatusCode::BAD_REQUEST, "A valid IP address is required");
     };
     if !(0..=8760).contains(&ban.hours) {
         return api_error(
             StatusCode::BAD_REQUEST,
-            "süre 0 ile 8760 saat arasında olmalı",
+            "Duration must be between 0 and 8760 hours",
         );
     }
     let reason = if ban.reason.is_empty() {
@@ -274,7 +274,7 @@ pub(super) async fn remove_ban(
     RawQuery(query): RawQuery,
 ) -> Response {
     let Some(store) = &state.reputation else {
-        return api_error(StatusCode::SERVICE_UNAVAILABLE, "reputation kapalı");
+        return api_error(StatusCode::SERVICE_UNAVAILABLE, "Reputation is disabled");
     };
     let ip = url::form_urlencoded::parse(query.as_deref().unwrap_or_default().as_bytes())
         .find_map(|(name, value)| (name == "ip").then_some(value))

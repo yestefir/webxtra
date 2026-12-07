@@ -12,7 +12,7 @@ pub(super) async fn challenge_status(call: Call) -> Result<Response, Status> {
         services.challenge.as_ref(),
         "challenge.status",
         timeout,
-        json!({"error":"challenge yapılandırılmamış"}),
+        json!({"error":"Challenge is not configured"}),
     )
     .await
 }
@@ -68,7 +68,7 @@ pub(super) async fn challenge_sites(call: Call) -> Result<Response, Status> {
             return make_response(400, json!({"error":"invalid site"}));
         }
         let Some(client) = services.challenge.as_ref() else {
-            return make_response(503, json!({"error":"challenge yapılandırılmamış"}));
+            return make_response(503, json!({"error":"Challenge is not configured"}));
         };
         match client
             .call_with_context_timeout::<_, Box<RawValue>>(
@@ -95,7 +95,7 @@ pub(super) async fn set_challenge_site(call: Call) -> Result<Response, Status> {
     } = call;
     {
         let Some(client) = services.challenge.as_ref() else {
-            return make_response(503, json!({"error":"challenge yapılandırılmamış"}));
+            return make_response(503, json!({"error":"Challenge is not configured"}));
         };
         let input = match strict_json(&request.body, &["site", "enabled"], &["enabled"]) {
             Ok(v) => v,
@@ -124,7 +124,7 @@ pub(super) async fn set_challenge_site(call: Call) -> Result<Response, Status> {
             .cloned()
             .filter(|value| value.is_null() || value.is_boolean());
         let Some(enabled) = enabled else {
-            return make_response(400, json!({"error":"enabled true, false veya null olmalı"}));
+            return make_response(400, json!({"error":"enabled must be true, false, or null"}));
         };
         match client
             .call_with_context_timeout::<_, Box<RawValue>>(

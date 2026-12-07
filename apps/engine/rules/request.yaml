@@ -5,333 +5,333 @@ patterns:
   - name: sqli-union-select
     category: sql_injection
     severity: high
-    description: Birleşik SELECT sorgusuyla SQL enjeksiyonu denemesi.
+    description: Detects UNION-based SQL injection.
     targets: [path, query, body]
     pattern: '(?i)\bunion\b[\s/*+()]+(?:(?:all|distinct)[\s/*+()]+)?\bselect\b'
   - name: sqli-quote-or-eq
     category: sql_injection
     severity: high
-    description: Tırnak ve mantıksal karşılaştırma kullanarak SQL koşulunu manipüle etme denemesi.
+    description: Detects attempts to alter SQL conditions through injected comparisons.
     targets: [path, query, body]
     pattern: '(?i)[''\"]\s*(?:or|and)\s+[''\"]?[\w@]+[''\"]?\s*(?:=|<|>|like|ilike)\s*[''\"]?[\w@%_]+'
   - name: sqli-boolean-tautology
     category: sql_injection
     severity: high
-    description: Sayısal doğru koşul ekleyerek SQL sorgusunu koşulsuz doğruya çevirme denemesi.
+    description: Detects tautology-based SQL injection.
     targets: [path, query, body]
     pattern: '(?i)\b(?:or|and)(?:\s|/\*[\s\S]{0,64}?\*/)+\d+(?:\s|/\*[\s\S]{0,64}?\*/)*=(?:\s|/\*[\s\S]{0,64}?\*/)*\d+'
   - name: sqli-time-based
     category: sql_injection
     severity: high
-    description: Veritabanı gecikme fonksiyonlarıyla zaman tabanlı SQL enjeksiyonu denemesi.
+    description: Detects time-based SQL injection.
     targets: [path, query, body]
     pattern: '(?i)\bsleep\(|\bsleep\s+\(\s*(?:[\d(@+-]|if\s*\(|select\b)|\bpg_sleep\s*\(|\bbenchmark\s*\(\s*\d|\bwaitfor\s+delay\b'
   - name: sqli-error-based-xml
     category: sql_injection
     severity: high
-    description: XML hata fonksiyonları üzerinden veritabanı çıktısı sızdırma denemesi.
+    description: Detects error-based SQL injection involving XML functions.
     targets: [path, query, body]
     pattern: '(?i)\b(?:extractvalue|updatexml)\s*\([^,]{1,128},\s*concat\s*\('
   - name: sqli-stacked-query
     category: sql_injection
     severity: high
-    description: İkinci bir SQL komutunu zincirleyerek sorgu akışını değiştirme denemesi.
+    description: Detects stacked SQL statements.
     targets: [path, query, body]
     pattern: '(?i);\s*(?:select\s*(?:[*@''"(\d]|(?:distinct|all)\s|top\s+\d|case\s+when\b|[\w.]+\s*(?:,|\(|;|--|#|/\*|from\b))|insert\s+(?:ignore\s+)?into\b|update\s+[\w.`"\[\]]+\s+set\b|delete\s+from\b|(?:drop|alter)\s+(?:temporary\s+)?(?:table|database|schema|view|index|procedure|function|trigger|user|column|role|sequence|event|session|system)\b|truncate\s+(?:table\b|[\w.`"]+\s*(?:;|--|#|$))|create\s+(?:or\s+replace\s+)?(?:(?:temporary|temp)\s+)?(?:table|database|schema|view|index|procedure|function|trigger|user|role|sequence|type|extension)\b)'
   - name: sqli-comment-terminator
     category: sql_injection
     severity: medium
-    description: SQL yorum veya komut sonlandırıcısıyla sorgunun kalanını devre dışı bırakma denemesi.
+    description: Detects SQL injection that attempts to truncate the original query.
     targets: [path, query, body]
     pattern: '(?i)\b\w+[''"]\s*--|\b\w+''\s*#|\b\w+"(?:#|\s+#\s*$)|''\s*--'
   - name: sqli-information-schema
     category: sql_injection
     severity: high
-    description: Veritabanı sistem kataloglarını keşfetmeye yönelik SQL enjeksiyonu.
+    description: Detects SQL injection targeting database system catalogs.
     targets: [path, query, body]
     pattern: '(?i)\binformation_schema\b|\bsysobjects\b|\bpg_catalog\b'
   - name: sqli-exec-sp
     category: sql_injection
     severity: high
-    description: Veritabanı saklı yordamlarını veya genişletilmiş komutlarını çalıştırma denemesi.
+    description: Detects SQL injection targeting stored procedures or extended commands.
     targets: [path, query, body]
     pattern: '(?i)\b(exec|execute)\s+(xp|sp)_\w+'
   - name: sqli-database-version
     category: sql_injection
     severity: medium
-    description: Veritabanı sürümünü sorgu çıktısından keşfetme denemesi.
+    description: Detects attempts to discover the database version through SQL injection.
     targets: [path, query, body]
     pattern: '(?i)@@version\b|\b(version|database)\s*\(\s*\)'
   - name: sqli-document-operator
     category: sql_injection
     severity: high
-    description: Doküman veritabanı operatörlerini enjekte ederek sorgu filtresini değiştirme denemesi.
+    description: Detects document database query operator injection.
     targets: [path, query, body]
     pattern: '(?i)[\"''?]?\$(where|regex|gt|gte|lt|lte|ne|in|nin|exists)[\"''?]?\s*:'
   - name: sqli-file-io
     category: sql_injection
     severity: high
-    description: SQL üzerinden dosya okuma veya dosyaya yazma denemesi.
+    description: Detects SQL injection targeting file access.
     targets: [path, query, body]
     pattern: '(?i)\bload_file\s*\(|\binto\s+(?:out|dump)file\b'
 
   - name: xss-script-tag
     category: xss
     severity: high
-    description: HTML veya script etiketi enjekte ederek istemci tarafında kod çalıştırma denemesi.
+    description: Detects HTML or script-tag injection.
     pattern: '(?i)<\s*/?\s*script\b'
   - name: xss-event-handler
     category: xss
     severity: high
-    description: HTML olay işleyicisi üzerinden çalıştırılabilir JavaScript yerleştirme denemesi.
+    description: Detects script injection through HTML event handlers.
     pattern: '(?i)\bon(error|load|unload|beforeunload|click|dblclick|contextmenu|mouse[a-z]+|pointer[a-z]+|focus|blur|focusin|focusout|submit|input|change|select|reset|key[a-z]+|animation[a-z]+|transition[a-z]+|toggle|page[a-z]+|wheel|scroll|copy|cut|paste|drag[a-z]*|drop)\s*='
   - name: xss-js-uri
     category: xss
     severity: high
-    description: JavaScript veya VBScript URI şemasıyla istemci kodu çalıştırma denemesi.
+    description: Detects script injection through executable URI schemes.
     pattern: '(?i)(?:javascript|vbscript)\s*:(?:\S|\s+(?:[\w$.]{1,64}\s*[(=\[`]|[/''"({\[;!+-]|void\b))'
   - name: xss-dangerous-tag
     category: xss
     severity: high
-    description: Gömülü veya tarayıcı davranışını değiştiren tehlikeli HTML etiketi denemesi.
+    description: Detects potentially unsafe embedded or browser-active HTML elements.
     pattern: '(?i)<\s*(iframe|object|embed|applet|meta\s+http-equiv)\b'
   - name: xss-svg-onload
     category: xss
     severity: high
-    description: SVG veya medya etiketi olay özelliğiyle XSS çalıştırma denemesi.
+    description: Detects script injection through SVG or media event handlers.
     pattern: '(?i)<\s*(svg|img|body|video|audio|details|marquee)\b[^>]*\bon\w+\s*='
   - name: xss-js-sink
     category: xss
     severity: medium
-    description: Belge, eval veya zamanlayıcı sink'lerine yönelik istemci kodu enjeksiyonu.
+    description: Detects script injection targeting document, evaluation, or timer APIs.
     pattern: '(?i)\b(document\s*\.\s*(cookie|write|location)|eval\s*\(|atob\s*\(|settimeout\s*\()'
   - name: xss-template-gadget
     category: xss
     severity: high
-    description: Şablon nesne zincirleri üzerinden istemci tarafı prototip veya constructor istismarı.
+    description: Detects client-side template injection involving prototype or constructor access.
     pattern: '(?i)\{\{[\s\S]{0,200}(constructor|__proto__|prototype)\b'
   - name: xss-data-html
     category: xss
     severity: high
-    description: data:text/html URI şemasıyla doğrudan zararlı HTML/JS yürütme denemesi.
+    description: Detects embedded HTML content in data URIs.
     pattern: '(?i)data:\s*text/html\s*(?:;\s*base64\s*)?,[\s\S]+'
   - name: xss-srcdoc
     category: xss
     severity: high
-    description: iframe srcdoc özelliğiyle zararlı içerik gömme denemesi.
+    description: Detects potentially unsafe HTML embedded in iframes.
     pattern: '(?i)\bsrcdoc\s*=\s*[''\"][\s\S]*?[<>]'
 
   - name: template-injection-gadget
     category: template_injection
     severity: high
-    description: Sunucu şablon motoru ifadeleriyle nesne veya komut erişimi elde etme denemesi.
+    description: Detects server-side template injection targeting object or command access.
     targets: [query, body]
     pattern: '(?i)(?:\{\{|\$\{|<%)[\s\S]{0,160}(?:__class__|__mro__|__subclasses__|constructor|freemarker|ognl|jndi:)'
   - name: template-injection-expression
     category: template_injection
     severity: high
-    description: Sunucu şablon sözdiziminde aritmetik ifade değerlendirterek SSTI sınama denemesi.
+    description: Detects probes for server-side template expression evaluation.
     targets: [query, body]
     pattern: '(?i)(?:\{\{\s*\d+\s*[*+]\s*\d+\s*\}\}|#\{\s*\d+\s*[*+]\s*\d+\s*\}|\$\{\s*\d+\s*[*+]\s*\d+\s*\}|<%=?\s*\d+\s*[*+]\s*\d+\s*%>)'
   - name: log4shell-nested-jndi
     category: template_injection
     severity: high
-    description: İç içe şablon lookup ifadeleriyle JNDI protokolünü gizleme denemesi.
+    description: Detects obfuscated JNDI lookups.
     targets: [path, query, headers, body]
     pattern: '(?i)(?:\$\{jndi:\s*(?:ldap|ldaps|rmi|dns|iiop|corba|nis):|\$\{(?:\$\{[^{}]{1,16}\}[a-z0-9]{0,4}){1,8}:\s*(?:ldap|ldaps|rmi|dns|iiop|corba|nis):)'
   - name: prototype-pollution-key
     category: prototype_pollution
     severity: high
-    description: __proto__ veya prototype anahtarlarıyla nesne prototipini değiştirme denemesi.
+    description: Detects attempts to modify object prototypes.
     targets: [query, body]
     pattern: '(?i)(?:__proto__|constructor\[prototype\]|prototype\.)\s*(?:[:=\[])'
   - name: deserialization-gadget
     category: deserialization
     severity: high
-    description: Bilinen serileştirme formatı veya gadget zinciriyle nesne yükleme denemesi.
+    description: Detects serialized object payloads associated with unsafe deserialization.
     targets: [query, body]
     pattern: '(?i)rO0AB|aced0005|O:\d+:"(?:php|stdClass)"|java\.lang\.(?:Runtime|ProcessBuilder|ObjectInputStream)'
   - name: deserialization-python-pickle
     category: deserialization
     severity: high
-    description: Python pickle GLOBAL opcode ile komut veya kod çalıştırma denemesi.
+    description: Detects potentially unsafe Python pickle content.
     targets: [query, body]
     pattern: '(?s)c(?:os|posix)\r?\n(?:system|popen|execl|execv)\r?\n|csubprocess\r?\nPopen\r?\n|c(?:builtins|__builtin__)\r?\n(?:exec|eval)\r?\n'
   - name: deserialization-nodejs-function
     category: deserialization
     severity: high
-    description: Node.js güvenli olmayan nesne çözümleme marker’larıyla kod çalıştırma denemesi.
+    description: Detects markers associated with unsafe Node.js deserialization.
     targets: [query, body]
     pattern: '_\$\$ND_FUNC\$\$_|__js_function'
   - name: ldap-filter-injection
     category: ldap_injection
     severity: high
-    description: LDAP filtresini kapatıp mantıksal filtre ekleme denemesi.
+    description: Detects LDAP filter injection.
     targets: [query, body]
     pattern: '(?i)\)\s*\(\s*[|&]\s*\(\s*[a-z][a-z0-9-]*\s*=\s*(?:\*|[^\s()]{1,64}\))'
 
   - name: traversal-dotdot
     category: path_traversal
     severity: high
-    description: Üst dizin geçişiyle uygulama kökü dışındaki dosyalara erişme denemesi.
+    description: Detects traversal outside the application root.
     pattern: '(?i)(?:\.\.|%2e%2e)[/\\]|(?:\.\.|%2e%2e)(?:%2f|%5c)'
   - name: traversal-sensitive-file
     category: path_traversal
     severity: high
-    description: İşletim sistemi gizli veya hassas dosyalarına erişme denemesi.
+    description: Detects requests targeting sensitive operating system files.
     pattern: '(?i)/etc/(passwd|shadow|hosts)\b|/proc/self/|boot\.ini|win\.ini|windows[/\\]system32'
   - name: traversal-null-byte
     category: path_traversal
     severity: high
-    description: Dosya yolu doğrulamasını aşmak için null byte kullanma denemesi.
+    description: Detects null bytes in paths.
     pattern: '%00|\x00'
   - name: traversal-sensitive-directory
     category: path_traversal
     severity: medium
-    description: Hassas işletim sistemi dizinlerini doğrudan hedefleme denemesi.
+    description: Detects requests targeting sensitive operating system directories.
     pattern: '(?i)(?:^|[/\\])(?:root|home/[^/]+|var/log|var/run)(?:[/\\]|$)'
   - name: lfi-stream-wrapper
     category: path_traversal
     severity: high
-    description: PHP, PHAR veya ZIP stream wrapper ile dosya içeriğine erişme denemesi.
+    description: Detects suspicious archive or PHP stream wrapper references.
     targets: [path, query, body]
     pattern: '(?i)\b(?:php://(?:filter|input)|phar://|zip://)'
 
   - name: cmdi-chained-command
     category: command_injection
     severity: high
-    description: Shell ayırıcılarıyla sistem komutunu mevcut girdiye zincirleme denemesi.
+    description: Detects shell command chaining.
     pattern: '(?i)(?:;|\||&&|\$\(|`)\s*[\(\{]?\s*(?:(?:whoami|uname|wget|curl|nc|ncat|nslookup|busybox|socat)\b|(?:sh|bash|zsh)\b(?:\s*(?:$|[;&)`\n])|\s*[<>]|\$\{?ifs|\s+(?:-{1,2}\w|/[\w.*-]|\.{1,2}/|[~$<>]|https?:|[\w-]+\.[a-z0-9]{1,5}\b))|(?:cat|ls|id|rm|del|ping|awk|sed|cmd(?:\.exe)?|powershell)\b(?:\s*(?:$|[;&)`\n])|\s*[<>]|\$\{?ifs|\s+(?:-{1,2}\w|/[\w.*-]|\.{1,2}/|[~$<>]|https?:|[\w-]+\.[a-z0-9]{1,5}\b)|\s+(?:[''"]|/[a-z]\b|[\w.-]{1,64}\s*(?:$|[;&)`\n])))|(?:python[23]?|perl|ruby|node|php|lua)\b(?:\s*[<>]|\$\{?ifs|\s+(?:-{1,2}\w|/[\w.*-]|\.{1,2}/|[~$<>]|https?:|[\w-]+\.[a-z0-9]{1,5}\b)))'
   - name: cmdi-shell-read
     category: command_injection
     severity: high
-    description: Shell dosya okuma komutlarıyla yerel dosya içeriği alma denemesi.
+    description: Detects injected shell commands that target local files.
     pattern: '(?i)\b(cat|type|more|less)\s+(/etc/|c:\\)'
   - name: cmdi-var-expansion
     category: command_injection
     severity: high
-    description: Ortam veya satır sonu genişletmesiyle komut enjeksiyonu denemesi.
+    description: Detects command injection involving shell expansion.
     pattern: '(?i)\$\{\s*ifs\s*\}|%0a(cat|ls|id|whoami)\b'
   - name: cmdi-newline-chain
     category: command_injection
     severity: high
-    description: Kodlanmış satır sonuyla yeni bir shell komutu başlatma denemesi.
+    description: Detects command injection involving encoded line breaks.
     pattern: '(?i)(?:%0a|%0d|\r|\n)\s*(cat|curl|wget|bash|sh|powershell)\b'
   - name: cmdi-expect-wrapper
     category: command_injection
     severity: high
-    description: Expect stream wrapper ile sistem komutu çalıştırma denemesi.
+    description: Detects suspicious Expect stream wrapper references.
     targets: [path, query, body]
     pattern: '(?i)\bexpect://'
   - name: cmdi-shell-interpreter
     category: command_injection
     severity: high
-    description: Kabuk yorumlayıcısını doğrudan komut veya kod çalıştırma bayrağıyla çağırma denemesi.
+    description: Detects suspicious direct invocation of command or script interpreters.
     targets: [path, query, body]
     pattern: '(?i)\b(?:sh|bash|dash|zsh|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh)\s+(?:-c(?:ommand)?|/c|-enc(?:odedcommand)?)\b'
 
   - name: header-crlf-injection
     category: header_injection
     severity: high
-    description: CRLF karakterleriyle yanıt başlığı veya cookie enjekte etme denemesi.
+    description: Detects CRLF injection targeting response headers or cookies.
     targets: [query, headers, body]
     pattern: '(?i)(?:\r|\n)\s*(set-cookie|location|content-(type|length)|x-[a-z0-9-]+)\s*:'
   - name: http-request-smuggling
     category: protocol
     severity: high
-    description: İstek verisi içine ikinci bir HTTP/1.x istek satırı yerleştirme denemesi.
+    description: Detects embedded HTTP request lines.
     targets: [query, body]
     pattern: '(?i)\b(?:get|post|put|patch|delete|head|options|connect|trace|copy|move|lock|unlock)\s+\S+\s+http/1\.[01]\b'
 
   - name: ssrf-local-target
     category: ssrf
     severity: high
-    description: SSRF üzerinden localhost alt alan adları veya bulut metadata adreslerini hedefleme denemesi.
+    description: Detects SSRF attempts targeting localhost or cloud metadata.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?(?:(?:[a-z0-9-]+\.)*localhost\.?|127\.0\.0\.1|0\.0\.0\.0|169\.254\.169\.254\.?|metadata\.google\.internal\.?)(?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-file-uri
     category: ssrf
     severity: high
-    description: Yerel veya uzak dosya sistemi URI şemasıyla dosya erişimi denemesi.
+    description: Detects suspicious local or remote filesystem URIs.
     targets: [path, query, body]
     pattern: '(?i)\bfile:(?://|/|\\)'
   - name: ssrf-private-target
     category: ssrf
     severity: high
-    description: SSRF üzerinden özel ağ veya carrier-grade NAT adreslerini, kısa IPv4 gösterimleri dahil, hedefleme denemesi.
+    description: Detects SSRF attempts targeting private or carrier-grade NAT addresses.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?(?:10(?:\.\d{1,3}){1,3}|192\.168(?:\.\d{1,3}){1,2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){1,2}|169\.254(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){1,2})\.?(?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-private-obfuscated-target
     category: ssrf
     severity: high
-    description: SSRF üzerinden özel ağ adresini sekizlik veya onaltılık IPv4 bileşenleriyle hedefleme denemesi.
+    description: Detects alternate numeric representations of private network addresses.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?(?:(?:10|0+12|0x0*a)(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9]\d*)){1,3}|(?:192|0+300|0xc0)\.(?:168|0+250|0xa8)(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9]\d*)){1,2}|(?:172|0+254|0x0*ac)\.(?:1[6-9]|2\d|3[01]|0+(?:2[0-7]|3[0-7])|0x0*1[0-9a-f])(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9]\d*)){1,2}|(?:169|0+251|0xa9)\.(?:254|0+376|0xfe)(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9]\d*)){1,2}|(?:100|0+144|0x0*64)\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]|0+1[0-7][0-7]|0x0*[4-7][0-9a-f])(?:\.(?:0x[0-9a-f]+|0[0-7]*|[1-9]\d*)){1,2})\.?(?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-ipv6-private-target
     category: ssrf
     severity: high
-    description: SSRF üzerinden yerel, özel veya link-local IPv6 adreslerini hedefleme denemesi.
+    description: Detects SSRF attempts targeting local, private, or link-local IPv6 addresses.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?\[(?:::1|0:0:0:0:0:0:0:0{0,3}1|::ffff:(?:127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2}|7f[0-9a-f]{2}:[0-9a-f]{1,4}|0a[0-9a-f]{2}:[0-9a-f]{1,4}|c0a8:[0-9a-f]{1,4}|ac1[0-9a-f]:[0-9a-f]{1,4}|64[4-7][0-9a-f]:[0-9a-f]{1,4}|a9fe:[0-9a-f]{1,4})|0:0:0:0:0:ffff:(?:127(?:\.\d{1,3}){3}|10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2}|7f[0-9a-f]{2}:[0-9a-f]{1,4}|0a[0-9a-f]{2}:[0-9a-f]{1,4}|c0a8:[0-9a-f]{1,4}|ac1[0-9a-f]:[0-9a-f]{1,4}|64[4-7][0-9a-f]:[0-9a-f]{1,4}|a9fe:[0-9a-f]{1,4})|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe80:)[^\]]*\]'
   - name: ssrf-nat64-private-target
     category: ssrf
     severity: high
-    description: Well-known NAT64 adresiyle IPv4 loopback, özel, CGNAT veya link-local hedefini gizleme denemesi.
+    description: Detects NAT64 representations of restricted IPv4 destinations.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?\[64:ff9b::(?:0a[0-9a-f]{2}|c0a8|ac1[0-9a-f]|a9fe|7f[0-9a-f]{2}|64[4-7][0-9a-f]):[0-9a-f]{1,4}\](?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-obfuscated-local-target
     category: ssrf
     severity: high
-    description: Kısa, sayısal, sekizlik veya onaltılık gösterimle gizlenmiş localhost adresini hedefleme denemesi.
+    description: Detects alternate numeric representations of localhost addresses.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?(?:0x7f000001|2130706433|017700000001|127\.\d{1,3}(?:\.\d{1,3}){0,2}|0x7f\.\d{1,3}(?:\.\d{1,3}){0,2}|0177\.\d{1,3}(?:\.\d{1,3}){0,2})(?:\.?)(?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-cloud-metadata-alias
     category: ssrf
     severity: high
-    description: Bulut sağlayıcı metadata servislerinin alternatif adreslerini hedefleme denemesi.
+    description: Detects alternate cloud metadata service addresses.
     targets: [path, query, body]
     pattern: '(?i)https?://(?:[^/?#@]+@)?(?:169\.254\.170\.2\.?|100\.100\.100\.200\.?|metadata\.google\.internal\.?)(?::\d+)?(?:[/\\?]|$)'
   - name: ssrf-aws-imds-v2
     category: ssrf
     severity: high
-    description: AWS IMDSv2 token veya metadata uç noktası hedefleme denemesi.
+    description: Detects requests targeting AWS instance metadata or its token endpoint.
     targets: [path, query, body]
     pattern: '(?i)/latest/api/token|/latest/user-data|/latest/dynamic/instance-identity'
 
   - name: xxe-external-entity
     category: xxe
     severity: high
-    description: Harici DTD veya entity bildirimiyle XML ayrıştırıcısından dosya ya da ağ kaynağı yükletme denemesi.
+    description: Detects suspicious external XML entity or DTD declarations.
     targets: [body]
     pattern: '(?is)<!DOCTYPE\b[^>]{0,1000}\b(?:SYSTEM|PUBLIC)\b|<!ENTITY\s+[^>]{0,1000}\b(?:SYSTEM|PUBLIC)\b'
 
   - name: recon-source-map
     category: reconnaissance
     severity: medium
-    description: Üretim kaynak haritasını isteyerek uygulama kaynaklarını keşfetme denemesi.
+    description: Detects requests for production source maps.
     targets: [path]
     pattern: '(?i)\.map(?:\?.*)?$'
   - name: recon-env-config
     category: reconnaissance
     severity: high
-    description: Ortam, sürüm kontrolü veya IDE yapılandırma dosyalarını keşfetme denemesi.
+    description: Detects probes for environment, version-control, or IDE files.
     targets: [path]
     pattern: '(?i)(^|/)(\.env|\.git|\.svn|\.hg|\.bzr|\.ds_store|\.idea|\.vscode|\.npmrc|\.yarnrc)\b'
   - name: recon-backup-dump
     category: reconnaissance
     severity: high
-    description: Yedek, dump veya geçici arşiv dosyalarını keşfetme denemesi.
+    description: Detects probes for backups, dumps, or temporary archives.
     targets: [path]
     pattern: '(?i)\.(?:bak|backup|old|orig|save|swp|dump|db)$|(?:^|/)(?:[^/]*[._-])?(?:backups?|bak|dump|database|db|wwwroot|public_html|htdocs|www|site|source|src|old|config)\d{0,14}(?:[._-][^/]*)?\.(?:sql|tar|tgz|gz|zip|rar|7z|bz2|xz)$'
   - name: recon-admin-probe
     category: reconnaissance
     severity: medium
-    description: Yaygın yönetim, debug, API dokümantasyon veya secret yollarını tarama denemesi.
+    description: Detects probes for common administration, debugging, API documentation, or secret paths.
     targets: [path]
     pattern: '(?i)/(wp-admin|wp-content|wp-includes|phpmyadmin|admin\.php|xmlrpc\.php|eval-stdin\.php|actuator|swagger-ui|api-docs|openapi\.json|server-status|server-info|\.aws/|\.ssh/|id_rsa|docker\.sock)\b'
   - name: recon-honeypot
     category: reconnaissance
     severity: high
-    description: Bilinçli recon tuzak yollarına erişim denemesi.
+    description: Detects requests for reconnaissance decoy paths.
     targets: [path]
     pattern: '(?i)/(__probe_trap|trap/db-dump|__recon_canary__|honey-trap)\b'

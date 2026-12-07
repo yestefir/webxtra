@@ -464,7 +464,7 @@ impl Database {
             tracing::warn!(
                 pending,
                 drifted,
-                "PostgreSQL migrations_run kapalı; şema güncel olmayabilir"
+                "PostgreSQL migrations_run is disabled; the schema may be out of date"
             );
         }
         Ok(())

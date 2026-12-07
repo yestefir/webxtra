@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { TriangleAlert } from '@lucide/vue'
 
+const { t, translateError } = useConsoleLocale()
+
 type ChallengeSite = { configured: boolean | null; enabled: boolean; override: boolean | null }
 type MaintenanceSite = { active: boolean; enabled: boolean; managed: boolean; version: number }
 type Maintenance = { enabled: boolean; version: number; sites?: Record<string, MaintenanceSite> }
@@ -13,25 +15,33 @@ const challenge = ref<Record<string, ChallengeSite>>({})
 const maintenance = ref<Maintenance | null>(null)
 const busy = ref('')
 const error = ref('')
+const loadError = ref<'challengeLoadFailed' | 'maintenanceLoadFailed' | null>(null)
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   try {
     return await $fetch<T>(`/api/manage/${path}`, { method: method as 'GET', body: body as Record<string, unknown> })
   } catch (reason) {
-    const data = (reason as { data?: { error?: string; statusMessage?: string } }).data
-    throw new Error(data?.error ?? data?.statusMessage ?? (reason as Error).message)
+    throw new Error(readConsoleError(reason))
   }
 }
 
 async function load() {
   error.value = ''
+  loadError.value = null
   const [challengeState, maintenanceState] = await Promise.allSettled([
     call<{ sites: Record<string, ChallengeSite> }>('challenge/sites'),
     call<Maintenance>('maintenance'),
   ])
   if (challengeState.status === 'fulfilled') challenge.value = challengeState.value.sites ?? {}
-  else error.value = `Challenge durumu alınamadı: ${challengeState.reason.message}`
+  else {
+    loadError.value = 'challengeLoadFailed'
+    error.value = readConsoleError(challengeState.reason)
+  }
   if (maintenanceState.status === 'fulfilled') maintenance.value = maintenanceState.value
+  else if (!loadError.value) {
+    loadError.value = 'maintenanceLoadFailed'
+    error.value = readConsoleError(maintenanceState.reason)
+  }
 }
 onMounted(load)
 
@@ -40,6 +50,7 @@ const names = computed(() => [...new Set([...Object.keys(challenge.value), ...Ob
 async function act(key: string, action: () => Promise<unknown>) {
   busy.value = key
   error.value = ''
+  loadError.value = null
   try {
     await action()
     await load()
@@ -61,46 +72,46 @@ const setMaintenance = (site: string | null, enabled: boolean) =>
   }))
 
 const challengeLabel = (item: ChallengeSite) =>
-  item.override === null ? (item.enabled ? 'Açık (dosyadan)' : 'Kapalı (dosyadan)') : item.enabled ? 'Açık (elle)' : 'Kapalı (elle)'
+  item.override === null ? (item.enabled ? t('enabledFromFile') : t('disabledFromFile')) : item.enabled ? t('enabledManually') : t('disabledManually')
 </script>
 
 <template>
   <section v-if="props.site" class="live">
-    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ error }}</p>
+    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ loadError ? t(loadError, { detail: translateError(error) }) : translateError(error) }}</p>
     <div class="line">
-      <div><b>Doğrulama (challenge)</b><span class="sub">{{ challenge[props.site] ? challengeLabel(challenge[props.site]!) : 'Bu site için kullanılamıyor' }}</span></div>
+      <div><b>{{ t('challenge') }}</b><span class="sub">{{ challenge[props.site] ? challengeLabel(challenge[props.site]!) : t('siteUnavailable') }}</span></div>
       <span v-if="challenge[props.site]">
-        <button v-if="challenge[props.site]!.override !== null" class="text-button" :disabled="busy !== ''" @click="setChallenge(props.site, null)">Dosyaya dön</button>
-        <button class="toggle" :class="{ on: challenge[props.site]!.enabled }" :disabled="busy !== ''" :aria-pressed="challenge[props.site]!.enabled" @click="setChallenge(props.site, !challenge[props.site]!.enabled)"><span></span></button>
+        <button v-if="challenge[props.site]!.override !== null" class="text-button" :disabled="busy !== ''" @click="setChallenge(props.site, null)">{{ t('revertToFile') }}</button>
+        <button class="toggle" :class="{ on: challenge[props.site]!.enabled }" :disabled="busy !== ''" :aria-label="t(challenge[props.site]!.enabled ? 'disableChallenge' : 'enableChallenge')" :aria-pressed="challenge[props.site]!.enabled" @click="setChallenge(props.site, !challenge[props.site]!.enabled)"><span></span></button>
       </span>
     </div>
     <div class="line">
-      <div><b>Bakım modu</b><span class="sub">{{ maintenance?.sites?.[props.site] ? (maintenance.sites[props.site]!.active ? 'Yayında: ziyaretçiler bakım sayfasını görür' : 'Kapalı') : 'Bu site için kullanılamıyor' }}</span></div>
-      <button v-if="maintenance?.sites?.[props.site]" class="toggle" :class="{ on: maintenance.sites[props.site]!.enabled }" :disabled="busy !== '' || !maintenance.sites[props.site]!.managed" :aria-pressed="maintenance.sites[props.site]!.enabled" @click="setMaintenance(props.site, !maintenance.sites[props.site]!.enabled)"><span></span></button>
+      <div><b>{{ t('maintenanceMode') }}</b><span class="sub">{{ maintenance?.sites?.[props.site] ? (maintenance.sites[props.site]!.active ? t('maintenanceLive') : t('disabled')) : t('siteUnavailable') }}</span></div>
+      <button v-if="maintenance?.sites?.[props.site]" class="toggle" :class="{ on: maintenance.sites[props.site]!.enabled }" :disabled="busy !== '' || !maintenance.sites[props.site]!.managed" :aria-label="t(maintenance.sites[props.site]!.enabled ? 'disableMaintenance' : 'enableMaintenance')" :aria-pressed="maintenance.sites[props.site]!.enabled" @click="setMaintenance(props.site, !maintenance.sites[props.site]!.enabled)"><span></span></button>
     </div>
   </section>
   <section v-else class="panel switches">
     <div class="panel-heading">
       <div>
-        <h2>Site anahtarları</h2>
-        <p class="sub">Challenge ve bakım modu yeniden başlatma gerekmeden hemen uygulanır.</p>
+        <h2>{{ t('siteSwitches') }}</h2>
+        <p class="sub">{{ t('switchesHint') }}</p>
       </div>
     </div>
-    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ error }}</p>
+    <p v-if="error" class="msg bad"><TriangleAlert :size="15" /> {{ loadError ? t(loadError, { detail: translateError(error) }) : translateError(error) }}</p>
 
     <div v-if="maintenance" class="global">
       <div>
-        <b>Genel bakım modu</b>
-        <span class="sub">Tüm siteler için geçerli.</span>
+        <b>{{ t('globalMaintenance') }}</b>
+        <span class="sub">{{ t('allSites') }}</span>
       </div>
       <button
         class="toggle" :class="{ on: maintenance.enabled }" :disabled="busy !== ''"
-        :aria-pressed="maintenance.enabled" @click="setMaintenance(null, !maintenance.enabled)"
+        :aria-label="t(maintenance.enabled ? 'disableMaintenance' : 'enableMaintenance')" :aria-pressed="maintenance.enabled" @click="setMaintenance(null, !maintenance.enabled)"
       ><span></span></button>
     </div>
 
     <table v-if="names.length">
-      <thead><tr><th>Site</th><th>Challenge</th><th>Bakım modu</th></tr></thead>
+      <thead><tr><th>{{ t('site') }}</th><th>{{ t('challengeShort') }}</th><th>{{ t('maintenanceMode') }}</th></tr></thead>
       <tbody>
         <tr v-for="site in names" :key="site">
           <td><b>{{ site }}</b></td>
@@ -108,10 +119,10 @@ const challengeLabel = (item: ChallengeSite) =>
             <template v-if="challenge[site]">
               <button
                 class="toggle" :class="{ on: challenge[site].enabled }" :disabled="busy !== ''"
-                :aria-pressed="challenge[site].enabled" @click="setChallenge(site, !challenge[site].enabled)"
+                :aria-label="t(challenge[site].enabled ? 'disableChallenge' : 'enableChallenge')" :aria-pressed="challenge[site].enabled" @click="setChallenge(site, !challenge[site].enabled)"
               ><span></span></button>
               <span class="state">{{ challengeLabel(challenge[site]) }}</span>
-              <button v-if="challenge[site].override !== null" class="text-button" :disabled="busy !== ''" @click="setChallenge(site, null)">Dosyaya dön</button>
+              <button v-if="challenge[site].override !== null" class="text-button" :disabled="busy !== ''" @click="setChallenge(site, null)">{{ t('revertToFile') }}</button>
             </template>
             <span v-else class="sub">—</span>
           </td>
@@ -119,16 +130,16 @@ const challengeLabel = (item: ChallengeSite) =>
             <template v-if="maintenance?.sites?.[site]">
               <button
                 class="toggle" :class="{ on: maintenance.sites[site].enabled }" :disabled="busy !== '' || !maintenance.sites[site].managed"
-                :aria-pressed="maintenance.sites[site].enabled" @click="setMaintenance(site, !maintenance.sites[site].enabled)"
+                :aria-label="t(maintenance.sites[site].enabled ? 'disableMaintenance' : 'enableMaintenance')" :aria-pressed="maintenance.sites[site].enabled" @click="setMaintenance(site, !maintenance.sites[site].enabled)"
               ><span></span></button>
-              <span class="state">{{ maintenance.sites[site].active ? 'Yayında' : 'Kapalı' }}</span>
+              <span class="state">{{ maintenance.sites[site].active ? t('live') : t('disabled') }}</span>
             </template>
             <span v-else class="sub">—</span>
           </td>
         </tr>
       </tbody>
     </table>
-    <p v-else class="sub">Gösterilecek site yok.</p>
+    <p v-else class="sub">{{ t('noSitesToShow') }}</p>
   </section>
 </template>
 

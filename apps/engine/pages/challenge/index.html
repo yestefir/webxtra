@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Güvenlik Doğrulaması · Webxtra WAF</title>
+<title>Security verification · Webxtra WAF</title>
 <style>
 /* __INJECT_STYLE__ */
 </style>
@@ -18,24 +18,24 @@
       <path d="M72 50 48 79" stroke="#62A5E5" stroke-width="9" stroke-linecap="square"/>
     </svg>
 
-    <h1 class="card-title">Bağlantınız Kontrol Ediliyor</h1>
-    <p class="card-desc">Site güvenliği için tarayıcınız doğrulanıyor.</p>
+    <h1 class="card-title">Checking your connection</h1>
+    <p class="card-desc">We are verifying your browser to help protect this site.</p>
 
     <div class="bar-container" aria-hidden="true"><i id="progress"></i></div>
     <div class="human-check" id="human-check" hidden>
-      <p class="human-check-title">Devam etmek için aşağıdaki doğrulamayı başlatın</p>
+      <p class="human-check-title">Start the verification below to continue</p>
       <button id="human-check-button" class="human-check-button" type="button">
         <span class="check-box" id="human-check-box" aria-hidden="true"></span>
-        <span id="human-check-label">Ben bir insanım</span>
+        <span id="human-check-label">I am human</span>
       </button>
-      <p class="human-check-note">Bu kısa kontrol sırasında yalnızca toplulaştırılmış etkileşim sinyalleri incelenir.</p>
+      <p class="human-check-note">This quick check looks only at aggregated interaction signals.</p>
     </div>
     <div class="status-text" id="status-container" aria-live="polite">
       <span class="spinner" id="spinner" aria-hidden="true"></span>
-      <span id="status">Doğrulama gerçekleştiriliyor…</span>
+      <span id="status">Verifying…</span>
     </div>
-    <button id="retry" type="button" hidden>Tekrar Dene</button>
-    <noscript>Devam etmek için tarayıcınızda JavaScript'i etkinleştirmeniz gerekir.</noscript>
+    <button id="retry" type="button" hidden>Try again</button>
+    <noscript>Enable JavaScript in your browser to continue.</noscript>
   </div>
 
   <div class="foot">

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
+const { t, formatLocale, translateError } = useConsoleLocale()
+
 type TlsMode = 'http' | 'automatic' | 'manual'
 type ManualTls = { mode: 'manual'; cert_file?: string | null; key_file?: string | null }
 type Site = { name?: string; automatic_https?: boolean; tls?: ManualTls | { mode: 'http' | 'automatic' } }
@@ -17,17 +19,17 @@ type Status = {
 
 const { site } = defineProps<{ site: Site }>()
 const emit = defineEmits<{ change: [] }>()
-const labels = { http: 'HTTP', automatic: 'Otomatik HTTPS', manual: 'Manuel HTTPS' }
+const modeLabels = { automatic: 'automaticHttps', manual: 'manualHttps' } as const
 const stateLabels = {
-  active: 'Geçerli', pending: 'Sertifika bekleniyor', error: 'Sertifika alınamadı',
-  expired: 'Süresi doldu', not_yet_valid: 'Henüz geçerli değil',
-}
+  active: 'certValid', pending: 'certPending', error: 'certError',
+  expired: 'certExpired', not_yet_valid: 'certNotYetValid',
+} as const
 const status = ref<Status | null>(null)
 const unavailable = ref(false)
 const mode = computed(() => site.tls?.mode ?? (site.automatic_https ? 'automatic' : status.value?.default_mode))
 const manual = computed(() => site.tls?.mode === 'manual' ? site.tls : null)
 const published = computed(() => status.value?.sites[site.name ?? ''])
-const formatDate = (timestamp: number) => new Date(timestamp * 1000).toLocaleString('tr-TR')
+const formatDate = (timestamp: number) => new Date(timestamp * 1000).toLocaleString(formatLocale.value)
 let refresh: ReturnType<typeof setInterval> | undefined
 
 async function loadStatus() {
@@ -58,41 +60,41 @@ function changePath(field: 'cert_file' | 'key_file', event: Event) {
 
 <template>
   <div class="tls-panel">
-    <label for="site-tls-mode">Ziyaretçi bağlantısı</label>
+    <label for="site-tls-mode">{{ t('visitorConnection') }}</label>
     <select id="site-tls-mode" :value="mode ?? ''" @change="changeMode(($event.target as HTMLSelectElement).value as TlsMode)">
-      <option value="" disabled>TLS modu seçin</option>
+      <option value="" disabled>{{ t('selectTlsMode') }}</option>
       <option value="http">HTTP</option>
-      <option value="automatic">Otomatik HTTPS (Let’s Encrypt)</option>
-      <option value="manual">Manuel HTTPS</option>
+      <option value="automatic">{{ t('letsEncrypt') }}</option>
+      <option value="manual">{{ t('manualHttps') }}</option>
     </select>
-    <p v-if="mode === 'automatic'" class="sub">Sunucuda ACME ayarları ve DNS’i Webxtra’ya yönlendirilmiş alan adları gerekir.</p>
+    <p v-if="mode === 'automatic'" class="sub">{{ t('automaticTlsHint') }}</p>
     <div v-if="mode === 'manual'" class="paths">
-      <label>PEM sertifika zinciri
+      <label>{{ t('certChain') }}
         <input :value="manual?.cert_file ?? ''" placeholder="certs/site/fullchain.pem" @input="changePath('cert_file', $event)" />
       </label>
-      <label>PEM özel anahtar
+      <label>{{ t('privateKey') }}
         <input :value="manual?.key_file ?? ''" placeholder="certs/site/privkey.pem" @input="changePath('key_file', $event)" />
       </label>
-      <p class="sub">Webxtra sunucusundaki dosya yollarını girin.<template v-if="status?.default_mode === 'manual'"> Genel TLS sertifikasını kullanmak için ikisini de boş bırakın.</template></p>
+      <p class="sub">{{ t('tlsPathsHint') }}<template v-if="status?.default_mode === 'manual'"> {{ t('globalTlsHint') }}</template></p>
     </div>
 
     <section class="certificates" aria-labelledby="certificate-status-title">
-      <h4 id="certificate-status-title">Yayındaki sertifika durumu</h4>
-      <p v-if="unavailable" class="sub">Sertifika durumu güncellenemedi.</p>
+      <h4 id="certificate-status-title">{{ t('liveCertificates') }}</h4>
+      <p v-if="unavailable" class="sub">{{ t('certificateUnavailable') }}</p>
       <template v-if="published">
-        <p v-if="published.pending_restart" class="sub">{{ labels[published.mode] }} yeniden başlatınca devreye girecek.</p>
-        <p v-else-if="published.mode === 'http'" class="sub">Site HTTP üzerinden yayınlanıyor.</p>
+        <p v-if="published.pending_restart" class="sub">{{ t('tlsPendingRestart', { mode: published.mode === 'http' ? 'HTTP' : t(modeLabels[published.mode]) }) }}</p>
+        <p v-else-if="published.mode === 'http'" class="sub">{{ t('siteUsesHttp') }}</p>
         <article v-for="cert in published.certificates" :key="cert.hosts.join(',')" class="certificate">
-          <div class="summary"><b>{{ cert.hosts.join(', ') || 'Varsayılan sertifika' }}</b><span>{{ stateLabels[cert.state] }}</span></div>
-          <p v-if="cert.expires_at !== null" class="sub">Son kullanma tarihi {{ formatDate(cert.expires_at) }}</p>
+          <div class="summary"><b>{{ cert.hosts.join(', ') || t('defaultCertificate') }}</b><span>{{ t(stateLabels[cert.state]) }}</span></div>
+          <p v-if="cert.expires_at !== null" class="sub">{{ t('expiresAt', { date: formatDate(cert.expires_at) }) }}</p>
           <div v-if="cert.last_error" class="last-error">
-            <b>{{ cert.expires_at === null ? 'Son sertifika alma hatası' : 'Son yenileme hatası' }}</b><span>{{ formatDate(cert.last_error.occurred_at) }}</span>
-            <p>{{ cert.last_error.message }}</p>
+            <b>{{ cert.expires_at === null ? t('lastCertError') : t('lastRenewalError') }}</b><span>{{ formatDate(cert.last_error.occurred_at) }}</span>
+            <p>{{ translateError(cert.last_error.message) }}</p>
           </div>
         </article>
       </template>
-      <p v-else-if="status" class="sub">Sertifika durumu site yayınlandıktan sonra görünür.</p>
-      <p v-else-if="!unavailable" class="sub">Sertifika durumu yükleniyor…</p>
+      <p v-else-if="status" class="sub">{{ t('publishForCertStatus') }}</p>
+      <p v-else-if="!unavailable" class="sub">{{ t('loadingCertificates') }}</p>
     </section>
   </div>
 </template>
