@@ -9,7 +9,8 @@ Playbooks are written in the `.wxs` language and live in the directory named by
 `playbooks_dir` in the configuration. Without that setting the feature is off.
 
 ```yaml
-playbooks_dir: playbooks   # every *.wxs file in it is loaded
+playbooks_dir: playbooks   # every *.wxs file in it, sub-folders included
+frameworks_dir: rules      # framework folders, see below
 ```
 
 The directory is reloaded every `rule_reload_interval_seconds`. A script with
@@ -19,6 +20,47 @@ A visitor's progress survives a reload for every playbook whose stage names and
 the framework playbooks in the
 [webxtra-rules](https://github.com/yestefir/webxtra-rules) repository
 (`rules/<framework>/playbooks/`); the engine ships none.
+
+## Frameworks
+
+`frameworks_dir` points at the `rules/` folder of
+[webxtra-rules](https://github.com/yestefir/webxtra-rules). Each framework in
+it is a folder:
+
+```
+nextjs/
+  info/info.yml        how the framework and its version are recognised
+  advisories.json      which versions each flaw affects
+  playbooks/
+    CVE-2025-55182/react2shell.wxs     one folder per CVE (or GHSA id)
+    hardening/development_endpoint.wxs checks that belong to no advisory
+```
+
+A folder without `info/info.yml` is ignored, so `rules/general/` can sit in the
+same directory. The playbooks of a framework are loaded like any other and
+carry the framework and the folder name. The engine learns, per site, from the
+requests it receives and the responses its upstream sends:
+
+- **Detection.** `detect.signals` in `info.yml` look at the request path
+  (`request_path`), request headers (`request_header`) or response headers
+  (`response_header`) with `prefix`, `equals`, `exists` or `match` (a regular
+  expression). The framework counts as detected when `threshold` signals have
+  fired. `response_body` signals are accepted but not read yet.
+- **Absence.** After 500 HTML pages without a signal a site counts as not
+  running the framework, and its playbooks are left out there. A signal that
+  fires later brings them back.
+- **Version.** `version.sources` are signals whose `match` has one capture
+  group holding the version, for example `Next\.js ([0-9.]+)`. When the
+  version is known, the playbook of a CVE or advisory folder runs only if the
+  version is inside a range of that advisory in `advisories.json`. A playbook
+  in a folder with no advisory (`hardening/`) always runs.
+
+What is not known is never a reason to leave a playbook out: a site that has
+shown nothing yet, an unknown version or an advisory range the engine cannot
+read all leave the playbooks on. What a site has learned is kept in memory and
+learned again after a restart. A framework folder with a broken `info.yml`
+stops the engine from starting; on a reload it is reported and the loaded
+playbooks stay.
 
 ## Language
 

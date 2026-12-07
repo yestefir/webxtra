@@ -96,6 +96,7 @@ pub struct AppState {
     challenge: Option<Arc<challenge::Challenge>>,
     modules: Option<Arc<Clients>>,
     playbooks: Option<Arc<waf::playbook::Runtime>>,
+    frameworks: Option<Arc<waf::frameworks::Registry>>,
 }
 
 impl AppState {}

@@ -56,6 +56,10 @@ pub struct Playbook {
     pub category: String,
     pub severity: String,
     pub cve: Option<String>,
+    /// The framework whose folder the playbook was loaded from.
+    pub framework: Option<String>,
+    /// The folder it sat in: a CVE or advisory id.
+    pub advisory: Option<String>,
     pub mode: Mode,
     pub key: KeyKind,
     pub window_ms: i64,
@@ -180,6 +184,8 @@ fn playbook(def: PlaybookDef, known_rules: Option<&HashSet<String>>) -> Result<P
         category: "playbook".into(),
         severity: "medium".into(),
         cve: None,
+        framework: None,
+        advisory: None,
         mode: Mode::Monitor,
         key: KeyKind::Ip,
         window_ms: 15 * 60_000,
@@ -202,7 +208,9 @@ fn playbook(def: PlaybookDef, known_rules: Option<&HashSet<String>>) -> Result<P
                     .bytes()
                     .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
                 {
-                    return Err(at("category must be lowercase letters, digits or `_`".into()));
+                    return Err(at(
+                        "category must be lowercase letters, digits or `_`".into()
+                    ));
                 }
                 result.category = word.clone();
             }
@@ -384,11 +392,7 @@ fn playbook(def: PlaybookDef, known_rules: Option<&HashSet<String>>) -> Result<P
     Ok(result)
 }
 
-fn bounded(
-    text: &str,
-    limit: usize,
-    at: &impl Fn(String) -> Error,
-) -> Result<String, Error> {
+fn bounded(text: &str, limit: usize, at: &impl Fn(String) -> Error) -> Result<String, Error> {
     if text.len() > limit {
         return Err(at(format!("text is longer than {limit} bytes")));
     }
@@ -540,9 +544,8 @@ fn condition(
                 items
                     .into_iter()
                     .map(|item| match item {
-                        Lit::Str(text) => cidr(&text).ok_or_else(|| {
-                            at(format!("`{text}` is not an IP address or network"))
-                        }),
+                        Lit::Str(text) => cidr(&text)
+                            .ok_or_else(|| at(format!("`{text}` is not an IP address or network"))),
                         _ => Err(at("`in` list must hold strings".into())),
                     })
                     .collect::<Result<_, _>>()?,
@@ -594,8 +597,8 @@ fn compare(
                 "`ip` supports == and `in`; write `not ip == ...` for the opposite".into(),
             ));
         }
-        let net = cidr(&text)
-            .ok_or_else(|| at(format!("`{text}` is not an IP address or network")))?;
+        let net =
+            cidr(&text).ok_or_else(|| at(format!("`{text}` is not an IP address or network")))?;
         return Ok(Ctest::Cidr(vec![net]));
     }
     let Lit::Str(text) = lit else {
@@ -604,7 +607,9 @@ fn compare(
     Ok(match op {
         CmpOp::Match | CmpOp::NoMatch => {
             if text.len() > MAX_PATTERN_BYTES {
-                return Err(at(format!("pattern is longer than {MAX_PATTERN_BYTES} bytes")));
+                return Err(at(format!(
+                    "pattern is longer than {MAX_PATTERN_BYTES} bytes"
+                )));
             }
             let regex = RegexBuilder::new(&text)
                 .size_limit(REGEX_SIZE_LIMIT)

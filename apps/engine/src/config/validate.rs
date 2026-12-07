@@ -319,6 +319,12 @@ impl Config {
             }
             *dir = config_dir.join(&dir);
         }
+        if let Some(dir) = self.frameworks_dir.as_mut() {
+            if dir.as_os_str().is_empty() {
+                return Err("frameworks_dir must not be empty".into());
+            }
+            *dir = config_dir.join(&dir);
+        }
         if now
             .checked_add(std::time::Duration::from_secs(
                 self.rule_reload_interval_seconds,
@@ -472,4 +478,3 @@ pub(super) fn expand_env(raw: &str) -> Result<String, Box<dyn std::error::Error>
     result.push_str(rest);
     Ok(result)
 }
-

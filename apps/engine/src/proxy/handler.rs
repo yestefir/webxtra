@@ -135,12 +135,23 @@ impl<'a> Exchange<'a> {
             .audit(&site.site.name, client_ip, &request)
             .with_challenge(state.challenge.as_deref());
         let playbook = state.playbooks.as_ref().map(|runtime| {
-            std::sync::Mutex::new(runtime.session(waf::playbook::RequestInfo::from_http(
+            let info = waf::playbook::RequestInfo::from_http(
                 client_ip,
                 request.method(),
                 request.uri(),
                 request.headers(),
-            )))
+            );
+            // Playbooks of a framework run only where the site shows it, and
+            // only for the versions the advisory affects.
+            let session = match &state.frameworks {
+                Some(frameworks) => {
+                    frameworks.observe_request(&site.site.name, &info);
+                    let view = frameworks.view(&site.site.name);
+                    runtime.session_filtered(info, |playbook| view.allows(playbook))
+                }
+                None => runtime.session(info),
+            };
+            std::sync::Mutex::new(session)
         });
         Ok(Self {
             challenge_forced: AtomicBool::new(false),

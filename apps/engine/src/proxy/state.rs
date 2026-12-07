@@ -60,11 +60,17 @@ impl AppState {
             challenge: None,
             modules: None,
             playbooks: None,
+            frameworks: None,
         }
     }
 
     pub fn with_playbooks(mut self, playbooks: Option<Arc<waf::playbook::Runtime>>) -> Self {
         self.playbooks = playbooks.filter(|runtime| !runtime.is_empty());
+        self
+    }
+
+    pub fn with_frameworks(mut self, frameworks: Option<Arc<waf::frameworks::Registry>>) -> Self {
+        self.frameworks = frameworks;
         self
     }
 

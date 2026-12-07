@@ -21,7 +21,8 @@ waf waf.yml           # start
 | `sites` | required | [Sites](#sites) to protect; at least one |
 | `mode` | `block` | `block` or `monitor`; sites can [override it](multi-site.md#observe-a-new-site-first) |
 | `rules_dir` | none | Directory with the [rule files](rules.md) |
-| `playbooks_dir` | none | Directory with [attack playbooks](playbooks.md) (`*.wxs`); reloaded with the rules |
+| `playbooks_dir` | none | Directory with [attack playbooks](playbooks.md) (`*.wxs`, sub-folders included); reloaded with the rules |
+| `frameworks_dir` | none | Directory of [framework rules](playbooks.md#frameworks): `<name>/info/info.yml`, `advisories.json` and `playbooks/<CVE>/*.wxs`; reloaded with the rules |
 | `allow_empty_rules` | `false` | Allow a site with no active request or response rule |
 | `rule_reload_interval_seconds` | `30` | Rule file reload interval; `0` disables it |
 | `rule_updates` | `mode: off` | [Signed rule releases](protection.md#updating-rules): `off`, `notify` or `auto`; `interval_hours` (24) |

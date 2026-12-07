@@ -138,7 +138,11 @@ impl Track {
             expires: now + playbook.window_ms,
             last_seen: now,
             score: 0,
-            stages: playbook.stages.iter().map(|_| StageState::default()).collect(),
+            stages: playbook
+                .stages
+                .iter()
+                .map(|_| StageState::default())
+                .collect(),
             escalated: vec![false; playbook.escalations.len()],
             tags: Vec::new(),
         }
@@ -257,7 +261,17 @@ impl Runtime {
     }
 
     pub fn session(self: &Arc<Self>, info: RequestInfo) -> Session {
+        self.session_filtered(info, |_| true)
+    }
+
+    /// A session that follows only the playbooks `active` accepts.
+    pub fn session_filtered(
+        self: &Arc<Self>,
+        info: RequestInfo,
+        active: impl Fn(&Playbook) -> bool,
+    ) -> Session {
         let program = self.program.load_full();
+        let active = program.playbooks.iter().map(active).collect();
         let keys = program
             .playbooks
             .iter()
@@ -271,6 +285,7 @@ impl Runtime {
         Session {
             runtime: self.clone(),
             program,
+            active,
             info,
             keys,
             hit,
@@ -304,6 +319,8 @@ fn key_of(kind: KeyKind, info: &RequestInfo) -> String {
 pub struct Session {
     runtime: Arc<Runtime>,
     program: Arc<Program>,
+    /// Which playbooks of `program` this visitor's site runs.
+    active: Vec<bool>,
     info: RequestInfo,
     keys: Vec<String>,
     hit: Vec<Vec<bool>>,
@@ -357,6 +374,9 @@ impl Session {
             return outcome;
         }
         for (index, playbook) in self.program.playbooks.iter().enumerate() {
+            if !self.active[index] {
+                continue;
+            }
             let key = (playbook.name.clone(), self.keys[index].clone());
             if state.bans.get(&key).is_some_and(|until| *until > now) {
                 outcome.deny = Some(Verdict {
@@ -381,7 +401,7 @@ impl Session {
         };
         let ctx = Ctx::new(&self.info, text, &self.rules);
         for (index, playbook) in program.playbooks.iter().enumerate() {
-            if !playbook.enabled {
+            if !playbook.enabled || !self.active[index] {
                 continue;
             }
             let matched: Vec<usize> = playbook
@@ -527,13 +547,7 @@ fn hash_value(ctx: &Ctx<'_>, field: &Field) -> u64 {
     hasher.finish()
 }
 
-fn event(
-    playbook: &Playbook,
-    stage: &str,
-    kind: EventKind,
-    message: String,
-    score: i64,
-) -> Event {
+fn event(playbook: &Playbook, stage: &str, kind: EventKind, message: String, score: i64) -> Event {
     Event {
         playbook: playbook.name.clone(),
         stage: stage.to_owned(),

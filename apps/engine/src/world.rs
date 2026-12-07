@@ -145,22 +145,35 @@ pub async fn build(
     for listen in empty {
         groups.entry(listen.clone()).or_default();
     }
-    let playbooks = match &cfg.playbooks_dir {
-        Some(dir) => {
-            let known = rules.snapshot().request_rule_names();
-            let program = waf::playbook::load_dir(dir, Some(&known))
-                .map_err(|error| format!("playbooks: {error}"))?;
-            tracing::info!(
-                playbooks = program.playbooks.len(),
-                dir = %dir.display(),
-                "attack playbooks loaded"
-            );
+    // Playbooks come from `playbooks_dir` and from the framework folders of
+    // `frameworks_dir`; with neither set the feature is off.
+    let (playbooks, frameworks) = if cfg.playbooks_dir.is_some() || cfg.frameworks_dir.is_some() {
+        let catalog = load_catalog(cfg.frameworks_dir.as_deref())?;
+        let known = rules.snapshot().request_rule_names();
+        let program = waf::playbook::load_sources(
+            cfg.playbooks_dir.as_deref(),
+            &catalog.playbook_dirs(),
+            Some(&known),
+        )
+        .map_err(|error| format!("playbooks: {error}"))?;
+        tracing::info!(
+            playbooks = program.playbooks.len(),
+            frameworks = ?catalog.names(),
+            "attack playbooks loaded"
+        );
+        let registry = cfg
+            .frameworks_dir
+            .is_some()
+            .then(|| waf::frameworks::Registry::new(catalog));
+        (
             Some(waf::playbook::Runtime::new(
                 program,
                 waf::playbook::Limits::default(),
-            ))
-        }
-        None => None,
+            )),
+            registry,
+        )
+    } else {
+        (None, None)
     };
     let mut routers = BTreeMap::new();
     for (listen, sites) in groups {
@@ -179,6 +192,7 @@ pub async fn build(
             .with_maintenance(maintenance.clone())
             .with_challenge(challenge.clone())
             .with_playbooks(playbooks.clone())
+            .with_frameworks(frameworks.clone())
             .with_modules(
                 shared
                     .modular
@@ -245,12 +259,27 @@ pub async fn build(
         shared.database.clone(),
         stopped,
     ));
-    let playbook_reload = cfg.playbooks_dir.clone().zip(playbooks).map(|(dir, runtime)| {
+    let playbook_reload = playbooks.map(|runtime| {
+        let plain = cfg.playbooks_dir.clone();
+        let frameworks_dir = cfg.frameworks_dir.clone();
         tokio::spawn(waf::playbook::watch(
-            dir,
-            runtime,
             cfg.rule_reload_interval_seconds,
-            move || known_rules.snapshot().request_rule_names(),
+            move || {
+                let catalog = load_catalog(frameworks_dir.as_deref())
+                    .map_err(|error| waf::playbook::Error::general(error))?;
+                let known = known_rules.snapshot().request_rule_names();
+                let program = waf::playbook::load_sources(
+                    plain.as_deref(),
+                    &catalog.playbook_dirs(),
+                    Some(&known),
+                )?;
+                // Both load before either is used, so a broken file changes nothing.
+                if let Some(registry) = &frameworks {
+                    registry.replace(catalog);
+                }
+                waf::playbook::apply(&runtime, program);
+                Ok(())
+            },
             playbook_stop,
         ))
     });
@@ -407,5 +436,13 @@ impl Reloader {
         Ok(ApplyReport {
             pending_restart: pending.into_iter().collect(),
         })
+    }
+}
+
+fn load_catalog(directory: Option<&std::path::Path>) -> Result<waf::frameworks::Catalog, String> {
+    match directory {
+        Some(directory) => waf::frameworks::Catalog::load(directory)
+            .map_err(|error| format!("frameworks: {error}")),
+        None => Ok(waf::frameworks::Catalog::default()),
     }
 }

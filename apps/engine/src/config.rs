@@ -25,6 +25,10 @@ pub struct Config {
     /// Directory of `*.wxs` attack playbooks. Absent: playbooks are off.
     #[serde(default)]
     pub playbooks_dir: Option<PathBuf>,
+    /// Framework rules: `<name>/info/info.yml`, `advisories.json` and
+    /// `playbooks/<CVE>/*.wxs` for each framework. Absent: no framework playbooks.
+    #[serde(default)]
+    pub frameworks_dir: Option<PathBuf>,
     #[serde(default)]
     pub allow_empty_rules: bool,
     #[serde(default = "default_rule_reload_interval")]

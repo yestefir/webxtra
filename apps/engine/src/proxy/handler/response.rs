@@ -44,6 +44,18 @@ impl<'a> Exchange<'a> {
         let module_rule_settings = screened.module_rules;
         let status = response.status();
         let mut headers = response.headers().clone();
+        if let Some(frameworks) = &state.frameworks {
+            let html = headers
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| {
+                    value
+                        .trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("text/html")
+                });
+            frameworks.observe_response(&site.site.name, &headers, html);
+        }
         self.inspect_response_head(
             admitted,
             status,
