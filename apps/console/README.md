@@ -27,11 +27,25 @@ through the WAF listener on `CONSOLE_HOST`. To stop it, set
 
 ## Develop
 
+Copy `.env.example` to `.env` in `apps/console`. Generate a session password
+with the following command and put its output in `NUXT_SESSION_PASSWORD` in
+`.env`. Set `NUXT_WAF_API_URL` if your management API uses a different address.
+
 ```sh
-npm install
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+```sh
+npm ci
 npm run dev        # http://127.0.0.1:5173
+```
+
+To preview the production build at the same address, stop the development
+server first. The preview reads its host and port from `.env`.
+
+```sh
 npm run build
-npm run preview
+node --env-file=.env .output/server/index.mjs
 ```
 
 | Variable | Default | Description |

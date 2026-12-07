@@ -1,4 +1,4 @@
-# Development setup: one dummy site behind the WAF, with every protection on.
+# Local development configuration for the dummy site behind the WAF.
 # Started by `node dev/dev.mjs`, which fills in the variables.
 sites:
   - name: dummy
@@ -38,4 +38,5 @@ challenge:
   allow_local_replay_storage: true
   risk: {enabled: false}
   sites:
+    # Keep the browser challenge disabled for the dummy site.
     dummy: {enabled: false}
