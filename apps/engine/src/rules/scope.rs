@@ -50,7 +50,7 @@ pub(super) fn deserialize_regex<'de, D: de::Deserializer<'de>>(
         .build()
         .map_err(|err| {
             de::Error::custom(format!(
-                "exclusions path {pattern:?}: {}",
+                "exclusion regex {pattern:?}: {}",
                 go_regex_error(&pattern, err)
             ))
         })
@@ -93,6 +93,15 @@ impl<'a> Scope<'a> {
         }
     }
 
+    pub(super) fn binary_base64_libinjection_exclusions(
+        &self,
+    ) -> impl Iterator<Item = &BinaryBase64LibinjectionExclusion> {
+        self.matched
+            .iter()
+            .filter(|exclusion| exclusion.applies(self.method, Some(Target::Body)))
+            .filter_map(|exclusion| exclusion.binary_base64_libinjection.as_ref())
+    }
+
     pub fn category_enabled(&self, category: &str) -> bool {
         self.categories.get(category).copied().unwrap_or(true)
     }
@@ -108,17 +117,24 @@ impl<'a> Scope<'a> {
     pub(super) fn permits_named(&self, category: &str, name: &str, target: Option<Target>) -> bool {
         self.category_enabled(category)
             && !self.matched.iter().any(|exclusion| {
-                let applies = match target {
-                    Some(target) => {
-                        (exclusion.methods.is_empty() || exclusion.methods.contains(self.method))
-                            && (exclusion.targets.is_empty() || exclusion.targets.contains(&target))
-                    }
-                    None => exclusion.methods.is_empty() && exclusion.targets.is_empty(),
-                };
-                applies
-                    && (exclusion.categories.is_empty() && exclusion.rules.is_empty()
+                exclusion.applies(self.method, target)
+                    && (exclusion.categories.is_empty()
+                        && exclusion.rules.is_empty()
+                        && exclusion.binary_base64_libinjection.is_none()
                         || exclusion.categories.contains(category)
                         || exclusion.rules.contains(name))
             })
+    }
+}
+
+impl Exclusion {
+    fn applies(&self, method: &str, target: Option<Target>) -> bool {
+        match target {
+            Some(target) => {
+                (self.methods.is_empty() || self.methods.contains(method))
+                    && (self.targets.is_empty() || self.targets.contains(&target))
+            }
+            None => self.methods.is_empty() && self.targets.is_empty(),
+        }
     }
 }
