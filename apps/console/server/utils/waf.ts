@@ -2,11 +2,11 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 
 export type WafCredentials = { accessKey: string; secretKey: string }
 export type Overview = {
-  stats: Record<string, unknown>
-  readiness: Record<string, unknown>
-  events: unknown[]
-  rules: Record<string, unknown>
-  rateLimit: Record<string, unknown>
+  stats: Record<string, unknown> | null
+  readiness: Record<string, unknown> | null
+  events: unknown[] | null
+  rules: Record<string, unknown> | null
+  rateLimit: Record<string, unknown> | null
 }
 
 const hex = (value: Buffer) => value.toString('hex')
@@ -61,9 +61,11 @@ ${bodyHash}`
   }
 }
 
-export async function wafRequest<T>(credentials: WafCredentials, path: string): Promise<T> {
+export async function wafRequest<T>(credentials: WafCredentials, path: string, acceptedError?: number): Promise<T> {
   const { status, text } = await wafCall(credentials, 'GET', path)
-  if (status < 200 || status >= 300) throw createError({ statusCode: status, statusMessage: 'WAF API request failed' })
+  if ((status < 200 || status >= 300) && status !== acceptedError) {
+    throw createError({ statusCode: status, statusMessage: 'WAF API request failed' })
+  }
   try {
     return JSON.parse(text) as T
   } catch {
@@ -72,14 +74,32 @@ export async function wafRequest<T>(credentials: WafCredentials, path: string): 
 }
 
 export async function loadOverview(credentials: WafCredentials): Promise<Overview> {
-  const [stats, readiness, events, rules, rateLimit] = await Promise.all([
+  const results = await Promise.allSettled([
     wafRequest<Record<string, unknown>>(credentials, '/v1/stats'),
-    wafRequest<Record<string, unknown>>(credentials, '/v1/readyz'),
+    wafRequest<Record<string, unknown>>(credentials, '/v1/readyz', 503),
     wafRequest<unknown[]>(credentials, '/v1/events?limit=8'),
     wafRequest<Record<string, unknown>>(credentials, '/v1/rules/status'),
     wafRequest<Record<string, unknown>>(credentials, '/v1/rate-limit'),
   ])
-  return { stats, readiness, events, rules, rateLimit }
+  for (const result of results) {
+    if (result.status === 'rejected' && result.reason?.statusCode === 401) throw result.reason
+  }
+  const [stats, readiness, events, rules, rateLimit] = results
+  const hasReadiness = readiness.status === 'fulfilled' && typeof readiness.value?.ready === 'boolean'
+  if (!hasReadiness && [stats, events, rules, rateLimit].every(result => result.status === 'rejected')) {
+    throw createError({ statusCode: 502, statusMessage: 'WAF API request failed' })
+  }
+  return {
+    stats: available(stats),
+    readiness: hasReadiness ? available(readiness) : null,
+    events: available(events),
+    rules: available(rules),
+    rateLimit: available(rateLimit),
+  }
+}
+
+function available<T>(result: PromiseSettledResult<T>): T | null {
+  return result.status === 'fulfilled' ? result.value : null
 }
 
 export async function verifyCredentials(credentials: WafCredentials): Promise<void> {

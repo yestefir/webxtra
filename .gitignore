@@ -15,6 +15,7 @@
 /apps/console/dist/
 /apps/console/.nuxt/
 /apps/console/.output/
+/apps/console/test-results/
 /apps/console/.data/
 /apps/console/.env
 /apps/console/.env.local
