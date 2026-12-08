@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     error::Error,
     fmt, fs, io,
     path::{Path, PathBuf},
@@ -56,7 +56,7 @@ enum Kind {
     UserAgents,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Target {
     Path,
@@ -65,21 +65,25 @@ enum Target {
     Body,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exclusion {
-    #[serde(deserialize_with = "deserialize_regex")]
-    path: Regex,
+    path: ExclusionPath,
     #[serde(default)]
-    categories: HashSet<String>,
+    categories: BTreeSet<String>,
     #[serde(default)]
-    rules: HashSet<String>,
+    rules: BTreeSet<String>,
     #[serde(default, deserialize_with = "deserialize_methods")]
-    methods: HashSet<String>,
+    methods: BTreeSet<String>,
     #[serde(default)]
     targets: Vec<Target>,
     // Accept the alpha.9 selector during upgrades without treating it as a path-wide exclusion.
-    #[serde(default, rename = "binary_base64_libinjection")]
+    #[serde(
+        default,
+        rename = "binary_base64_libinjection",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_legacy_exclusion"
+    )]
     legacy_binary_base64_libinjection: Option<de::IgnoredAny>,
 }
 

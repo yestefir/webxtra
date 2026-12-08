@@ -55,7 +55,7 @@ impl<'a> Exchange<'a> {
                     matched: false,
                     rules: rules.clone(),
                     categories: state.categories.clone(),
-                    exclusions: state.exclusions.clone(),
+                    exclusions: site.exclusions.to_vec(),
                     method: method.clone(),
                     uri: target_uri.clone(),
                     status,

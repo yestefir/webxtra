@@ -36,14 +36,17 @@ sites:
 | `block` or `monitor` mode | `sites[].mode` |
 | Allowed methods and paths | `sites[].allowed_methods`, `allowed_paths` |
 | Extra rules and disabled base rules | `sites[].rules_overlay_dir` |
+| Rule exclusions and rate limit profiles | `sites[].exclusions`, `sites[].rate_limit_profiles` |
 | Body size and concurrency limits | `sites[].max_*` |
 | Identity header | `sites[].identity` |
 | Challenge on or off, scope, exempt paths, **page** | `challenge.sites.<name>` |
 | Maintenance switch, exclusion, **page** | `maintenance.sites.<name>` |
 
 Events, challenge state, rate limit buckets and adaptive difficulty are kept per
-site. Rate limit profiles, `paths`, `exclusions`, category switches, IP lists and
-bans apply to **all** sites.
+site. A site inherits the global exclusions and rate limit profiles when its
+corresponding list is omitted. An explicit list replaces the inherited list.
+`[]` clears inherited exclusions or custom profiles. Inspection `paths`, rule
+category switches, IP lists and reputation bans apply to all sites.
 
 ## Observe a new site first
 

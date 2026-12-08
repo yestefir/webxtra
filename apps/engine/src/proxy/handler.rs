@@ -93,7 +93,7 @@ async fn stages(
     let method = request.method().clone();
     let scope = Scope::new(
         &state.categories,
-        &state.exclusions,
+        &site.exclusions,
         &method,
         target_uri.path(),
     );

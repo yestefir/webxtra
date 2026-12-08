@@ -37,6 +37,11 @@ ws_upstream: "http://127.0.0.1:3001"
 ws_routes:
   - {path: /socket, strip_prefix: /proxy}
 identity: false
+rate_limit_profiles:
+  - {name: checkout, path: '^/checkout$', requests_per_second: 2, burst: 4, ban_seconds: 5}
+exclusions:
+  - {path: '^/search$', rules: [sample-two, sample-one], methods: [GET], targets: [query]}
+  - {path: '^/legacy$', binary_base64_libinjection: {enabled: true}}
 "#,
     )
     .unwrap();
@@ -48,6 +53,14 @@ identity: false
     );
     assert!(loaded.allowed_paths.permits("/api/x"));
     assert!(!loaded.allowed_paths.permits("/other"));
+    let categories = Default::default();
+    let scope = crate::rules::Scope::decoded(
+        &categories,
+        loaded.exclusions.as_deref().unwrap(),
+        "GET",
+        "/legacy",
+    );
+    assert!(scope.permits_check("fixture", "other-rule"));
 }
 
 #[test]

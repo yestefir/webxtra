@@ -34,6 +34,7 @@ struct Config {
     ban_seconds: i64,
     #[serde(default)]
     profiles: Vec<ProfileConfig>,
+    site_profiles: HashMap<String, Vec<ProfileConfig>>,
     #[serde(default = "default_skip_paths")]
     skip_paths: Vec<String>,
     #[serde(default)]
@@ -64,6 +65,10 @@ impl Config {
             .valid()
             || !(1..=86400).contains(&self.ban_seconds)
             || self.profiles.len() > 64
+            || self
+                .site_profiles
+                .values()
+                .any(|profiles| profiles.len() > 64)
             || self.skip_paths.len() > 128
         {
             return Err("invalid rate-limit settings");
@@ -306,6 +311,7 @@ fn is_navigation(request: &Request) -> bool {
 struct Limiter {
     default: Quota,
     profiles: Vec<Profile>,
+    site_profiles: HashMap<String, Vec<Profile>>,
     skip_paths: Vec<Regex>,
     skip_path_patterns: Vec<String>,
     redis_on_failure: RedisFailure,
@@ -324,17 +330,16 @@ impl Limiter {
             config.burst,
             config.ban_seconds as u64,
         );
-        let mut names = HashSet::from(["default".to_owned(), "static".to_owned()]);
-        let profiles = config
-            .profiles
+        let profiles = Self::compile_profiles(config.profiles)?;
+        let site_profiles = config
+            .site_profiles
             .into_iter()
-            .map(|profile| {
-                if !names.insert(profile.name.clone()) {
-                    return Err(format!("duplicate rate-limit profile {:?}", profile.name));
-                }
-                Profile::compile(profile)
+            .map(|(site, profiles)| {
+                let profiles = Self::compile_profiles(profiles)
+                    .map_err(|error| format!("site {site}: {error}"))?;
+                Ok((site, profiles))
             })
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<_, String>>()?;
         let skip_path_patterns = config.skip_paths;
         let redis_on_failure = config.redis_on_failure;
         let skip_paths = skip_path_patterns
@@ -354,6 +359,7 @@ impl Limiter {
             shards: std::array::from_fn(|_| Mutex::default()),
             default,
             profiles,
+            site_profiles,
             skip_paths,
             skip_path_patterns,
             redis_on_failure,
@@ -363,6 +369,19 @@ impl Limiter {
             last_warning: Mutex::new(None),
             janitor: Mutex::new(None),
         })
+    }
+
+    fn compile_profiles(settings: Vec<ProfileConfig>) -> Result<Vec<Profile>, String> {
+        let mut names = HashSet::from(["default".to_owned(), "static".to_owned()]);
+        settings
+            .into_iter()
+            .map(|profile| {
+                if !names.insert(profile.name.clone()) {
+                    return Err(format!("duplicate rate-limit profile {:?}", profile.name));
+                }
+                Profile::compile(profile)
+            })
+            .collect()
     }
 
     fn shard(&self, key: &str) -> &Shard {
@@ -470,7 +489,9 @@ impl Limiter {
         let path = request.uri.split('?').next().unwrap_or("/");
         let path = percent_decode_str(path).decode_utf8_lossy();
         let (profile, quota) = if let Some(profile) = self
-            .profiles
+            .site_profiles
+            .get(&request.site)
+            .unwrap_or(&self.profiles)
             .iter()
             .find(|profile| profile.matches(path.as_bytes(), &request))
         {

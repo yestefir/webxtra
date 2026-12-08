@@ -297,6 +297,12 @@ pub struct Site {
     /// Overrides the global `mode` for this site.
     pub mode: Option<Mode>,
     pub rules_overlay_dir: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclusions: Option<Vec<Exclusion>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rate_limit_profiles: Option<Vec<RateProfile>>,
+    #[serde(skip)]
+    pub(crate) compiled_rate_limit_profiles: Option<Vec<crate::rate_limit::Profile>>,
     pub ws_upstream: Option<String>,
     #[serde(default)]
     pub ws_routes: Vec<WsRoute>,
@@ -410,7 +416,7 @@ impl Default for RateLimit {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RateProfile {
     pub name: String,

@@ -100,6 +100,12 @@ impl Config {
             if site.name.is_empty() || !names.insert(site.name.clone()) || site.listen.is_empty() {
                 return Err("unique site names and listen addresses required".into());
             }
+            site.compiled_rate_limit_profiles = site
+                .rate_limit_profiles
+                .as_deref()
+                .map(|profiles| crate::rate_limit::compile_profiles(&self.rate_limit, profiles))
+                .transpose()
+                .map_err(|err| format!("site {}: {err}", site.name))?;
             let mut allowed_methods = std::collections::HashSet::new();
             for method in &site.allowed_methods {
                 if http::Method::from_bytes(method.as_bytes()).is_err()

@@ -80,7 +80,7 @@ impl<'a> Exchange<'a> {
             Some(websocket::Inspector::new(
                 rules.clone(),
                 state.categories.clone(),
-                state.exclusions.clone(),
+                site.exclusions.to_vec(),
                 method.clone(),
                 target_uri.path().to_owned(),
                 site.site.name.clone(),

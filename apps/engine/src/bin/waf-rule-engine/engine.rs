@@ -68,6 +68,7 @@ impl RuleEngine {
             max_inspect_bytes: max_inspect_bytes as usize,
             inspection_memory: Arc::new(Semaphore::new(max_inspection_memory_bytes / 1024)),
             exclusions: config.exclusions.unwrap_or_default(),
+            site_exclusions: config.site_exclusions,
             skip_paths,
             snapshot: ArcSwap::from_pointee(snapshot),
             reloads: Mutex::default(),
@@ -138,6 +139,10 @@ impl RuleEngine {
             return Err(Status::unknown("valid client_ip required"));
         }
         let current = self.snapshot.load_full();
+        let exclusions = self
+            .site_exclusions
+            .get(&request.site)
+            .unwrap_or(&self.exclusions);
         if request
             .rules_version
             .is_some_and(|version| version != current.version)
@@ -150,7 +155,7 @@ impl RuleEngine {
             let headers = request.headers()?;
             let scope = Scope::decoded(
                 &current.categories,
-                &self.exclusions,
+                exclusions,
                 &request.method,
                 &request.uri,
             );
@@ -178,7 +183,7 @@ impl RuleEngine {
                 .to_ascii_lowercase();
             let scope = Scope::decoded(
                 &current.categories,
-                &self.exclusions,
+                exclusions,
                 &request.method,
                 &request.uri,
             );
@@ -236,7 +241,7 @@ impl RuleEngine {
         go_uri_projection(&raw_path, query.as_deref())?;
         if matches!(phase, Phase::Body) {
             let method = request.method.as_str();
-            let scope = Scope::decoded(&current.categories, &self.exclusions, method, &path);
+            let scope = Scope::decoded(&current.categories, exclusions, method, &path);
             return Ok(Decision::from_rule(
                 (!body.is_empty() && !self.skip_paths.iter().any(|regex| regex.is_match(&path)))
                     .then(|| {
@@ -250,12 +255,7 @@ impl RuleEngine {
             ));
         }
         let method = request_method.expect("request method validated");
-        let scope = Scope::decoded(
-            &current.categories,
-            &self.exclusions,
-            method.as_str(),
-            &path,
-        );
+        let scope = Scope::decoded(&current.categories, exclusions, method.as_str(), &path);
         let mut headers = request.headers()?;
         if !body.is_empty()
             && headers

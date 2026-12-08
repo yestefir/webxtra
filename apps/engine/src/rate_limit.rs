@@ -47,7 +47,7 @@ pub(crate) struct CrawlerBudget {
     shared: Option<waf::redis_state::Store>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Quota {
     rate: f64,
     burst: f64,
@@ -56,7 +56,8 @@ struct Quota {
     window: u64,
 }
 
-struct Profile {
+#[derive(Clone, Debug)]
+pub(crate) struct Profile {
     name: String,
     path: Regex,
     methods: Vec<Method>,
@@ -81,20 +82,7 @@ impl RateLimiter {
         settings: &RateLimit,
         skip_paths: &[String],
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let default = Quota {
-            rate: settings.requests_per_second,
-            burst: settings.burst,
-            ban: settings.ban_seconds,
-            max_ban: settings
-                .max_ban_seconds
-                .unwrap_or(settings.ban_seconds)
-                .max(settings.ban_seconds),
-            window: if settings.escalation_window_seconds == 0 {
-                3600
-            } else {
-                settings.escalation_window_seconds
-            },
-        };
+        let default = Quota::from_settings(settings);
         let assets = Quota {
             rate: default.rate * 4.0,
             burst: default.burst * 4.0,
@@ -106,31 +94,7 @@ impl RateLimiter {
         {
             return Err("invalid rate-limit settings".into());
         }
-        let mut names = HashSet::from(["default", "static"]);
-        let profiles = settings
-            .profiles
-            .iter()
-            .map(|profile| {
-                if profile.name.trim().is_empty() || !names.insert(&profile.name) {
-                    return Err(format!(
-                        "duplicate or reserved rate_limit profile {:?}",
-                        profile.name
-                    )
-                    .into());
-                }
-                if settings
-                    .max_ban_seconds
-                    .is_some_and(|max| profile.ban_seconds > max)
-                {
-                    return Err(format!(
-                        "rate_limit profile {:?} ban exceeds max_ban_seconds",
-                        profile.name
-                    )
-                    .into());
-                }
-                Profile::compile(profile, default, shared)
-            })
-            .collect::<Result<_, Box<dyn std::error::Error>>>()?;
+        let profiles = compile_profiles(settings, &settings.profiles)?;
         let skip_paths = RegexSetBuilder::new(skip_paths)
             .unicode(false)
             .build()
@@ -152,20 +116,21 @@ impl RateLimiter {
         })
     }
 
-    pub async fn decide<'a>(
+    pub(crate) async fn decide<'a>(
         &'a self,
         site: &str,
         ip: IpAddr,
         path: &str,
         method: &Method,
         headers: &HeaderMap,
+        site_profiles: Option<&'a [Profile]>,
     ) -> RateDecision<'a> {
         if !self.enabled {
             return RateDecision::Allow;
         }
         let path = percent_decode_str(path).decode_utf8_lossy();
-        let (profile, quota) = if let Some(profile) = self
-            .profiles
+        let (profile, quota) = if let Some(profile) = site_profiles
+            .unwrap_or(&self.profiles)
             .iter()
             .find(|profile| profile.matches(path.as_bytes(), method, headers))
         {
@@ -313,6 +278,37 @@ impl RateLimiter {
             banned: violation.banned,
         })
     }
+}
+
+pub(crate) fn compile_profiles(
+    settings: &RateLimit,
+    profiles: &[RateProfile],
+) -> Result<Vec<Profile>, Box<dyn std::error::Error>> {
+    let default = Quota::from_settings(settings);
+    let mut names = HashSet::from(["default", "static"]);
+    profiles
+        .iter()
+        .map(|profile| {
+            if profile.name.trim().is_empty() || !names.insert(&profile.name) {
+                return Err(format!(
+                    "duplicate or reserved rate_limit profile {:?}",
+                    profile.name
+                )
+                .into());
+            }
+            if settings
+                .max_ban_seconds
+                .is_some_and(|max| profile.ban_seconds > max)
+            {
+                return Err(format!(
+                    "rate_limit profile {:?} ban exceeds max_ban_seconds",
+                    profile.name
+                )
+                .into());
+            }
+            Profile::compile(profile, default, settings.redis.is_some())
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

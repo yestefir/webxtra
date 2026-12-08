@@ -10,6 +10,11 @@ burst 300).
 `rate_limit.profiles` is ordered. The first matching profile applies; otherwise
 the default quota applies.
 
+Set `sites[].rate_limit_profiles` to use a site's own ordered list. Omit it to
+inherit `rate_limit.profiles`. An empty list uses only the default and static
+quotas. The default quota, escalation settings and Redis backend come from the
+global configuration for every site.
+
 ```yaml
 rate_limit:
   requests_per_second: 100
