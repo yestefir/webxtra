@@ -153,7 +153,7 @@ async fn serve(
     }
     let site_tls = site_tls::Runtime::new(&cfg, site_tls_plan)?;
     let (database, mut database_writer) = database_options
-        .map(|options| postgres::Database::start(options, &cfg.postgres))
+        .map(|options| postgres::Database::start(options, &cfg.postgres, true))
         .unzip();
     let visitor_history = database
         .as_ref()

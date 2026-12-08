@@ -398,7 +398,11 @@ impl RuleBank {
             source_interval
         };
         let mut last_source_check = tokio::time::Instant::now();
-        let mut pending = None;
+        let mut pending = {
+            let snapshot = self.snapshot();
+            (database.is_some() && snapshot.persistent_version == 0).then(|| (*snapshot).clone())
+        };
+        let mut startup = pending.is_some();
         let mut sync_ok = true;
         loop {
             tokio::select! {
@@ -431,7 +435,10 @@ impl RuleBank {
                 }
             }
             if let Some(database) = &database {
-                let result = self.sync(database, &mut pending, false).await;
+                let result = self.sync(database, &mut pending, startup).await;
+                if result.is_ok() {
+                    startup = false;
+                }
                 if sync_ok && let Err(err) = &result {
                     tracing::warn!(%err, "WAF persistent rule sync failed");
                 }
