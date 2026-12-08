@@ -70,6 +70,28 @@ them with application and edge measurements.
 
 ## Current evidence and open acceptance
 
+On 2026-12-08 the deployed `0.1.0-alpha.12` instance answered HTTPS health and
+readiness probes with `200`. The console session endpoint also answered `200`.
+These were read-only checks.
+
+On the same date a separate local Compose deployment used two WAF replicas,
+Nginx ingress, Redis and PostgreSQL. The `2cd8283` build produced manifest
+`sha256:ee93846191c48550174b393ab55fe3ae254147967fa5628ec723e008788d7c1e`.
+All 256 ordinary test requests returned `200` with 16 concurrent clients.
+Throughput was 582 requests/s and p50/p95/p99 latency was 18.46/69.06/92.46 ms.
+Stopping Redis returned `503` for readiness and requests. Readiness returned
+about one second after Redis restarted. With the baseline configuration and
+reputation disabled, readiness stayed `200` during the PostgreSQL outage. With
+reputation enabled in the acceptance fixture, PostgreSQL loss returned `503`
+for readiness and `403` for requests, as expected for that policy. Both returned
+to `200` after recovery. Locally reverting the two replicas from `alpha.12`
+to `alpha.11` with the PostgreSQL volume retained restored `200` for readiness
+and the test application.
+
+Production acceptance still requires the agreed thresholds and rollback target,
+anonymized route samples, and a staging environment for load, false positive
+review and rollback with production-equivalent configuration.
+
 On 2026-12-01 commit `c2a816d` was run with the distribution example on local
 Docker 27.5.1. The temporary image manifest digest was
 `sha256:61677a46b147edbbea220f7fe3b193e9cc1eb54292e89d8b7a91c4a3da292979`. Two WAF
