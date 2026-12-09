@@ -179,6 +179,8 @@
   "requireSite": "At least one site is required",
   "restore": "Restore",
   "retry": "Try again",
+  "partialOverview": "Some dashboard data is unavailable.",
+  "eventsUnavailable": "Event data is unavailable",
   "revertToFile": "Revert to file setting",
   "reviewNeeded": "Needs attention",
   "revision": "Revision {revision}",

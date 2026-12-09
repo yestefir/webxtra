@@ -87,6 +87,10 @@ replicas and `Retry-After` shows the longer of the ban and the refill time. The
 Redis result keeps the last 16 operations per key; an older retry may consume
 quota again.
 
+Use `site_profiles` in the rate-limit module configuration to set a profile
+list by exact site name. Omit a site to inherit `profiles`, or use `[]` for
+the default and static quotas only.
+
 ### rule-engine
 
 `rules_dir` is relative to the module directory. `max_inspect_bytes` must be
@@ -94,6 +98,10 @@ between 32 KiB and 256 KiB; the lower bound prevents small windows from creating
 thousands of RPCs. When a response sample exceeds the limit and a rule width is
 unknown or long, the response is refused with `502`. `rules.reload` activates new
 files after validating them.
+
+Use `site_exclusions` in the rule-engine module configuration to set an exclusion
+list by exact site name. Omit a site to inherit `exclusions`, or use `[]` to
+clear the inherited list. These module settings live with the modules.
 
 ### maintenance
 

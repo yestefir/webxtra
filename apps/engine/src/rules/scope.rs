@@ -39,26 +39,46 @@ pub(super) fn canonical_header_name(name: &str) -> String {
         .collect()
 }
 
-pub(super) fn deserialize_regex<'de, D: de::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Regex, D::Error> {
-    let pattern = String::deserialize(deserializer)?;
-    RegexBuilder::new(&go_regex_pattern(&pattern))
-        .octal(true)
-        .nest_limit(GO_REGEX_NEST_LIMIT)
-        .size_limit(GO_REGEX_SIZE_LIMIT)
-        .build()
-        .map_err(|err| {
-            de::Error::custom(format!(
-                "exclusions path {pattern:?}: {}",
-                go_regex_error(&pattern, err)
-            ))
-        })
+#[derive(Clone, Debug)]
+pub(super) struct ExclusionPath {
+    pattern: String,
+    regex: Regex,
+}
+
+impl<'de> Deserialize<'de> for ExclusionPath {
+    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let pattern = String::deserialize(deserializer)?;
+        let regex = RegexBuilder::new(&go_regex_pattern(&pattern))
+            .octal(true)
+            .nest_limit(GO_REGEX_NEST_LIMIT)
+            .size_limit(GO_REGEX_SIZE_LIMIT)
+            .build()
+            .map_err(|err| {
+                de::Error::custom(format!(
+                    "exclusions path {pattern:?}: {}",
+                    go_regex_error(&pattern, err)
+                ))
+            })?;
+        Ok(Self { pattern, regex })
+    }
+}
+
+impl Serialize for ExclusionPath {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.pattern)
+    }
+}
+
+pub(super) fn serialize_legacy_exclusion<S: Serializer>(
+    selector: &Option<de::IgnoredAny>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bool(selector.is_some())
 }
 
 pub(super) fn deserialize_methods<'de, D: de::Deserializer<'de>>(
     deserializer: D,
-) -> Result<HashSet<String>, D::Error> {
+) -> Result<BTreeSet<String>, D::Error> {
     Ok(Vec::<String>::deserialize(deserializer)?
         .into_iter()
         .map(|method| method.trim().to_ascii_uppercase())
@@ -84,7 +104,7 @@ impl<'a> Scope<'a> {
     ) -> Self {
         let matched = exclusions
             .iter()
-            .filter(|exclusion| exclusion.path.is_match(path))
+            .filter(|exclusion| exclusion.path.regex.is_match(path))
             .collect();
         Self {
             categories,

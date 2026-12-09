@@ -53,6 +53,8 @@ struct Config {
     #[serde(default)]
     exclusions: Option<Vec<Exclusion>>,
     #[serde(default)]
+    site_exclusions: HashMap<String, Vec<Exclusion>>,
+    #[serde(default)]
     skip_paths: Option<Vec<String>>,
 }
 
@@ -76,6 +78,7 @@ struct RuleEngine {
     max_inspect_bytes: usize,
     inspection_memory: Arc<Semaphore>,
     exclusions: Vec<Exclusion>,
+    site_exclusions: HashMap<String, Vec<Exclusion>>,
     skip_paths: Vec<Regex>,
     snapshot: ArcSwap<Snapshot>,
     reloads: Mutex<Reloads>,
@@ -83,6 +86,7 @@ struct RuleEngine {
 
 #[derive(Default)]
 struct Inspection {
+    site: String,
     client_ip: String,
     method: String,
     uri: String,

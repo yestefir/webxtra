@@ -13,9 +13,14 @@ impl AppState {
         let ingress_tls = sites
             .first()
             .is_some_and(|site| crate::site_tls::enabled(site, &cfg.tls));
+        let default_exclusions: Arc<[Exclusion]> = cfg.exclusions.clone().into();
         let sites = sites
             .into_iter()
             .map(|site| SiteRuntime {
+                exclusions: site
+                    .exclusions
+                    .clone()
+                    .map_or_else(|| default_exclusions.clone(), Arc::from),
                 permits: Arc::new(Semaphore::new(
                     site.max_concurrent_requests
                         .unwrap_or(cfg.limits.max_concurrent_requests),
@@ -42,7 +47,6 @@ impl AppState {
             rules,
             mode: cfg.mode,
             categories: cfg.rules.clone(),
-            exclusions: cfg.exclusions.clone(),
             paths: cfg.paths.clone(),
             trusted_domains: cfg
                 .trusted_domains

@@ -33,11 +33,9 @@ prioritized by real security impact, measurable evidence and a safe way back.
 
 ## Known gaps
 
-- With PostgreSQL, rule changes shipped with a new release are not activated
-  automatically ([details](rules.md#rule-versions-with-postgresql)).
 - Browser challenge automation signals are reported by the client and can be
   bypassed ([details](challenge.md#automation-blocking)).
-- Rate limit profiles, path settings and exclusions cannot differ per site
+- Inspection path settings are shared across sites
   ([details](multi-site.md#what-can-differ-per-site)).
 
 ## Current acceptance status

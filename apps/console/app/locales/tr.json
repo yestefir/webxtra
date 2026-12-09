@@ -179,6 +179,8 @@
   "requireSite": "En az bir site gerekli",
   "restore": "Geri yükle",
   "retry": "Tekrar dene",
+  "partialOverview": "Paneldeki bazı verilere erişilemiyor.",
+  "eventsUnavailable": "Olay verilerine erişilemiyor",
   "revertToFile": "Dosyaya dön",
   "reviewNeeded": "İnceleme gerekli",
   "revision": "Revizyon {revision}",

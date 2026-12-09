@@ -117,23 +117,20 @@ active.
 
 ## Rule versions with PostgreSQL
 
-With PostgreSQL, replicas follow a shared active rule version. An empty database
-is seeded from the local files. A later file change is published once validation
-and the database transaction succeed; of concurrent changes to the same version,
-the first successful publication wins. If the database is unreachable at startup
-the local files are used; during an outage the last validated set stays active.
-Base rule snapshots are stored in the JSON format of the previous Go version, and
-the active snapshot plus up to five earlier ones are kept.
+With PostgreSQL, replicas follow a shared active rule version. At startup the
+WAF publishes the validated local rules if the database is empty or its rule
+digest differs. An identical digest reuses the current version. This startup
+check also runs with `rule_reload_interval_seconds: 0`. When the proxy can start
+without PostgreSQL, it uses the validated local rules until it can connect and
+publish them. During later outages the last active set stays in use. Keep the
+same rule sources on every replica, including when restarting or rolling back
+a release.
 
-> **Upgrades:** at startup the stored snapshot takes precedence over the local
-> files, so rule changes shipped with a new release are **not** activated.
-> `GET /v1/rules/status` then reports `source_changed: true`. Check this field
-> after every upgrade.
->
-> Only a file change detected while the WAF is running publishes new rules.
-> Restarting does not, there is no API for it, and nothing is published when the
-> reload interval is `0`. Mount your own `rules_dir` and update its files after
-> the WAF has started.
+Later file changes are published after validation and a database transaction.
+Of concurrent publishers working from the same version, the first successful
+publication wins. The active snapshot plus up to five earlier ones are kept.
+`GET /v1/rules/status` shows the local and active digests as well as the active
+database version.
 
 ## Checking the active rules
 

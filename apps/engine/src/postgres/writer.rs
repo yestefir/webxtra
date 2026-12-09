@@ -1,7 +1,11 @@
 use super::*;
 
 impl Database {
-    pub fn start(options: ConnectionOptions, cfg: &config::Postgres) -> (Arc<Self>, Writer) {
+    pub fn start(
+        options: ConnectionOptions,
+        cfg: &config::Postgres,
+        retry_connection: bool,
+    ) -> (Arc<Self>, Writer) {
         let ping_timeout = options.ping_timeout;
         let max_lifetime_negative = options.max_lifetime_negative;
         let max_lifetime_jitter = options.max_lifetime_jitter;
@@ -60,6 +64,7 @@ impl Database {
             cfg.migrations_run,
             migrations,
             startup_tx,
+            retry_connection,
         ));
         (
             db,
@@ -84,6 +89,37 @@ impl Database {
         sqlx::Connection::ping(&mut *connection).await
     }
 
+    async fn connect_at_startup(
+        &self,
+        stop: &CancellationToken,
+        retry_connection: bool,
+    ) -> Result<(), String> {
+        let cancelled = || "PostgreSQL startup cancelled".to_owned();
+        let mut warned = false;
+        loop {
+            let error = tokio::select! {
+                biased;
+                () = stop.cancelled() => return Err(cancelled()),
+                result = time::timeout(Duration::from_secs(10), self.ping_result()) => match result {
+                    Ok(Ok(())) => return Ok(()),
+                    Ok(Err(error)) => error.to_string(),
+                    Err(_) => "PostgreSQL connection timed out".to_owned(),
+                }
+            };
+            if !retry_connection {
+                return Err(error);
+            }
+            if !warned {
+                tracing::warn!(%error, "PostgreSQL unavailable at startup; retrying the connection");
+                warned = true;
+            }
+            tokio::select! {
+                () = stop.cancelled() => return Err(cancelled()),
+                () = time::sleep(Duration::from_secs(1)) => {}
+            }
+        }
+    }
+
     pub(super) async fn run(
         self: Arc<Self>,
         mut queue: mpsc::Receiver<Arc<Event>>,
@@ -93,20 +129,9 @@ impl Database {
         migrations_run: bool,
         migrations: MigrationSettings,
         startup: oneshot::Sender<Result<(), String>>,
+        retry_connection: bool,
     ) {
-        let startup_result = tokio::select! {
-            biased;
-            () = stop.cancelled() => {
-                let _ = startup.send(Err("PostgreSQL startup cancelled".to_owned()));
-                return;
-            }
-            result = time::timeout(Duration::from_secs(10), self.ping_result()) => match result {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(error)) => Err(error.to_string()),
-                Err(_) => Err("PostgreSQL connection timed out".to_owned()),
-            }
-        };
-        if let Err(error) = startup_result {
+        if let Err(error) = self.connect_at_startup(&stop, retry_connection).await {
             let _ = startup.send(Err(error));
             return;
         }

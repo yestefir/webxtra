@@ -44,6 +44,23 @@ impl CrawlerBudget {
 }
 
 impl Quota {
+    pub(super) fn from_settings(settings: &RateLimit) -> Self {
+        Self {
+            rate: settings.requests_per_second,
+            burst: settings.burst,
+            ban: settings.ban_seconds,
+            max_ban: settings
+                .max_ban_seconds
+                .unwrap_or(settings.ban_seconds)
+                .max(settings.ban_seconds),
+            window: if settings.escalation_window_seconds == 0 {
+                3600
+            } else {
+                settings.escalation_window_seconds
+            },
+        }
+    }
+
     pub(super) fn validate(self, shared: bool) -> bool {
         const MAX_REDIS_MS: f64 = (1_u64 << 52) as f64;
         self.rate.is_finite()

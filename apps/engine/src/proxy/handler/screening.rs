@@ -322,6 +322,7 @@ impl<'a> Exchange<'a> {
                         target_uri.path(),
                         &method,
                         request.headers(),
+                        site.site.compiled_rate_limit_profiles.as_deref(),
                     )
                     .await
                 {
@@ -340,7 +341,7 @@ impl<'a> Exchange<'a> {
             let original_scope = (&target_uri != request.uri()).then(|| {
                 Scope::new(
                     &state.categories,
-                    &state.exclusions,
+                    &site.exclusions,
                     &method,
                     request.uri().path(),
                 )

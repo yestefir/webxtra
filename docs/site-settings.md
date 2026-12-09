@@ -23,6 +23,8 @@ with; new requests use the new ones.
 Everything on a site: `hosts`, `upstream`, `mode`, `allowed_methods`,
 `allowed_paths`, `ws_upstream`, `ws_routes`, body and concurrency limits,
 `identity`, and adding or removing a site that uses an address already served.
+`exclusions` and `rate_limit_profiles` can also be saved and published as site
+fields through the management API. Omit either field to use the global list.
 
 The challenge and maintenance switches in the console are separate and also apply
 at once; they never needed a draft.

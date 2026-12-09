@@ -5,6 +5,47 @@ use std::{
 };
 use tokio::task::JoinSet;
 
+#[tokio::test]
+async fn site_profiles_replace_the_global_list_and_keep_site_buckets_separate() {
+    let settings: RateLimit = serde_yaml::from_str(
+        "profiles: [{name: search, path: '^/search$', requests_per_second: 0.01, burst: 2, ban_seconds: 3}]",
+    )
+    .unwrap();
+    let site_settings = serde_yaml::from_str::<Vec<RateProfile>>(
+        "[{name: search, path: '^/search$', requests_per_second: 0.01, burst: 1, ban_seconds: 3}]",
+    )
+    .unwrap();
+    let site_profiles = compile_profiles(&settings, &site_settings).unwrap();
+    let limiter = RateLimiter::new(&settings, &[]).unwrap();
+    let ip = "192.0.2.1".parse().unwrap();
+    let headers = HeaderMap::new();
+    let search =
+        |site, profiles| limiter.decide(site, ip, "/search", &Method::GET, &headers, profiles);
+
+    assert!(matches!(
+        search("custom", Some(&site_profiles)).await,
+        RateDecision::Allow
+    ));
+    assert!(
+        matches!(search("custom", Some(&site_profiles)).await, RateDecision::Limited(limit) if limit.profile == "search")
+    );
+    for _ in 0..2 {
+        assert!(matches!(
+            search("inherited", None).await,
+            RateDecision::Allow
+        ));
+    }
+    assert!(
+        matches!(search("inherited", None).await, RateDecision::Limited(limit) if limit.profile == "search")
+    );
+    for _ in 0..3 {
+        assert!(matches!(
+            search("default-only", Some(&[])).await,
+            RateDecision::Allow
+        ));
+    }
+}
+
 #[test]
 fn ban_escalates_only_on_new_violations_and_resets_after_the_window() {
     let limiter = Limiter::new();
@@ -68,13 +109,13 @@ profiles:
     let app = "/app/cover.png";
     assert!(matches!(
         limiter
-            .decide("site", ip, app, &Method::GET, &headers)
+            .decide("site", ip, app, &Method::GET, &headers, None)
             .await,
         RateDecision::Allow
     ));
     assert!(matches!(
         limiter
-            .decide("site", ip, app, &Method::GET, &headers)
+            .decide("site", ip, app, &Method::GET, &headers, None)
             .await,
         RateDecision::Limited(Limit {
             profile: "app",
@@ -85,13 +126,13 @@ profiles:
     headers.insert(header::ACCEPT, "text/html".parse().unwrap());
     assert!(matches!(
         limiter
-            .decide("site", ip, app, &Method::GET, &headers)
+            .decide("site", ip, app, &Method::GET, &headers, None)
             .await,
         RateDecision::Allow
     ));
     assert!(matches!(
         limiter
-            .decide("site", ip, app, &Method::GET, &headers)
+            .decide("site", ip, app, &Method::GET, &headers, None)
             .await,
         RateDecision::Limited(Limit {
             profile: "navigation",
@@ -102,14 +143,28 @@ profiles:
     for _ in 0..4 {
         assert!(matches!(
             limiter
-                .decide("site", ip, "/assets/cover.png", &Method::HEAD, &headers)
+                .decide(
+                    "site",
+                    ip,
+                    "/assets/cover.png",
+                    &Method::HEAD,
+                    &headers,
+                    None
+                )
                 .await,
             RateDecision::Allow
         ));
     }
     assert!(matches!(
         limiter
-            .decide("site", ip, "/assets/cover.png", &Method::GET, &headers)
+            .decide(
+                "site",
+                ip,
+                "/assets/cover.png",
+                &Method::GET,
+                &headers,
+                None
+            )
             .await,
         RateDecision::Limited(Limit {
             profile: "static",
@@ -118,13 +173,20 @@ profiles:
     ));
     assert!(matches!(
         limiter
-            .decide("site", ip, "/assets/cover.png", &Method::POST, &headers)
+            .decide(
+                "site",
+                ip,
+                "/assets/cover.png",
+                &Method::POST,
+                &headers,
+                None
+            )
             .await,
         RateDecision::Allow
     ));
     assert!(matches!(
         limiter
-            .decide("site", ip, "/", &Method::GET, &headers)
+            .decide("site", ip, "/", &Method::GET, &headers, None)
             .await,
         RateDecision::Limited(Limit {
             profile: "default",
@@ -184,7 +246,7 @@ async fn redis_replicas_share_one_burst() {
     for replica in [first.as_ref(), second.as_ref()] {
         assert!(matches!(
             replica
-                .decide("site", ip, "/", &Method::GET, &HeaderMap::new())
+                .decide("site", ip, "/", &Method::GET, &HeaderMap::new(), None)
                 .await,
             RateDecision::Allow
         ));
@@ -197,7 +259,7 @@ async fn redis_replicas_share_one_burst() {
         };
         requests.spawn(async move {
             match replica
-                .decide("site", ip, "/", &Method::GET, &HeaderMap::new())
+                .decide("site", ip, "/", &Method::GET, &HeaderMap::new(), None)
                 .await
             {
                 RateDecision::Allow => true,
@@ -218,7 +280,14 @@ async fn redis_replicas_share_one_burst() {
     assert_eq!(allowed, 8);
     assert!(matches!(
         second
-            .decide("another-site", ip, "/", &Method::GET, &HeaderMap::new())
+            .decide(
+                "another-site",
+                ip,
+                "/",
+                &Method::GET,
+                &HeaderMap::new(),
+                None
+            )
             .await,
         RateDecision::Allow
     ));

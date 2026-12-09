@@ -52,6 +52,23 @@ jobs:
           WAF_TEST_REDIS_URL: redis://127.0.0.1:6379/
         run: cargo test --locked -- --ignored
 
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/console/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+
   container:
     runs-on: ubuntu-latest
     defaults:

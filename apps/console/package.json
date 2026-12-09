@@ -1,18 +1,22 @@
 {
   "name": "webxtra-console",
   "private": true,
-  "version": "0.1.0-alpha.12",
+  "version": "0.1.0-alpha.13",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "nuxt dev --host 127.0.0.1 --port 5173",
     "build": "nuxt build",
-    "preview": "node .output/server/index.mjs"
+    "preview": "node .output/server/index.mjs",
+    "test": "playwright test"
   },
   "dependencies": {
     "@lucide/vue": "^1.84.0",
     "h3": "^2.0.8",
     "nuxt": "^4.7.1",
     "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
   }
 }

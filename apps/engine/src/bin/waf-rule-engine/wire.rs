@@ -25,6 +25,7 @@ impl<'de> Deserialize<'de> for Inspection {
                 let mut request = Inspection::default();
                 while let Some(key) = fields.next_key::<String>()? {
                     let field = [
+                        "site",
                         "client_ip",
                         "method",
                         "uri",
@@ -37,6 +38,11 @@ impl<'de> Deserialize<'de> for Inspection {
                     .into_iter()
                     .find(|field| waf::module::go_json_field_eq(&key, field));
                     match field {
+                        Some("site") => {
+                            if let Some(value) = fields.next_value::<Option<String>>()? {
+                                request.site = value;
+                            }
+                        }
                         Some("client_ip") => {
                             if let Some(value) = fields.next_value::<Option<String>>()? {
                                 request.client_ip = value;
